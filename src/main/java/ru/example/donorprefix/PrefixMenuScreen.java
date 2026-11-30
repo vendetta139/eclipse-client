@@ -14,6 +14,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 import ru.example.donorprefix.gui.AnimationUtil;
+import ru.example.donorprefix.gui.ClickGuiUiHelper;
 import ru.example.donorprefix.gui.ColorPickerModal;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.EclipseTextFieldWidget;
@@ -124,6 +125,9 @@ public class PrefixMenuScreen extends Screen {
 
     // Интерактивные строки настроек (тумблеры, слайдеры, селекторы, цвета)
     private final List<SettingRow> settingRows = new ArrayList<>();
+    private final Map<String, Boolean> expandedAccordions = new HashMap<>();
+    private final Map<String, Float> accordionExpandAnims = new HashMap<>();
+    private final Map<String, Boolean> rowHasChildren = new HashMap<>();
     private SettingRow activeDraggingSlider = null;
 
     // Всплывающие уведомления (Toast)
@@ -153,13 +157,17 @@ public class PrefixMenuScreen extends Screen {
 
     public static class SettingRow {
         String key;
+        String parentKey;
         String title;
         String description;
         RowType type;
         ScreenTab tab;
+        Supplier<Boolean> visibleCondition;
 
         // Позиция при рендере
         int x, y, width, height;
+        int sliderTrackX, sliderTrackW;
+        int bodyBottomY;
 
         // Для Toggle
         Supplier<Boolean> toggleGetter;
@@ -672,8 +680,27 @@ public class PrefixMenuScreen extends Screen {
     // =========================================================================
     //  ДИНАМИЧЕСКИЙ СПИСОК НАСТРОЕК (Только рабочие модули 1.21.11)
     // =========================================================================
+    private SettingRow lastAddedRow = null;
+
+    private SettingRow withParent(String parentKey) {
+        if (lastAddedRow != null && parentKey != null) {
+            lastAddedRow.parentKey = parentKey;
+            rowHasChildren.put(parentKey, true);
+        }
+        return lastAddedRow;
+    }
+
+    private SettingRow withVisibleCondition(Supplier<Boolean> cond) {
+        if (lastAddedRow != null) {
+            lastAddedRow.visibleCondition = cond;
+        }
+        return lastAddedRow;
+    }
+
     private void rebuildSettingRows() {
         settingRows.clear();
+        rowHasChildren.clear();
+        lastAddedRow = null;
 
         // 1. Вкладка COMBAT
         addCategoryHeader(ScreenTab.COMBAT, "Бой и попадания");
@@ -685,15 +712,18 @@ public class PrefixMenuScreen extends Screen {
                 "Рисует крестик на прицеле при попадании",
                 () -> visualConfig.hitMarkerEnabled, v -> visualConfig.hitMarkerEnabled = v);
 
-        addSetting(ScreenTab.COMBAT, RowType.TOGGLE, "hitSound", "Звук удара (Hit Sound)",
-                "Играет звук при попадании по цели",
+        addSetting(ScreenTab.COMBAT, RowType.TOGGLE, "hitSound", "Звук удара",
+                null,
                 () -> visualConfig.hitSoundEnabled, v -> visualConfig.hitSoundEnabled = v);
+        withParent("hitMarkers");
 
-        addSegmentedSetting(ScreenTab.COMBAT, "hitSoundType", "Тип звука удара",
-                "Выбор звука при попадании по цели",
+        addSegmentedSetting(ScreenTab.COMBAT, "hitSoundType", "Тип звука",
+                null,
                 new String[]{"Ding", "Skeet", "Chime", "Arrow", "Bonk"},
                 () -> visualConfig.hitSoundType,
                 idx -> visualConfig.hitSoundType = idx);
+        withParent("hitMarkers");
+        withVisibleCondition(() -> visualConfig.hitSoundEnabled);
 
         // 2. Вкладка ANIMATIONS
         addCategoryHeader(ScreenTab.ANIMATIONS, "Руки и предметы");
@@ -725,9 +755,11 @@ public class PrefixMenuScreen extends Screen {
                 () -> visualConfig.lowFireEnabled, v -> visualConfig.lowFireEnabled = v);
 
         addSliderSetting(ScreenTab.WORLD, "lowFireOffset", "Высота огня",
-                "Насколько низко опустить огонь на экране",
+                null,
                 () -> visualConfig.lowFireOffset, off -> visualConfig.lowFireOffset = off,
                 -0.60f, -0.05f, 0.05f, "");
+        withParent("lowFire");
+        withVisibleCondition(() -> visualConfig.lowFireEnabled);
 
         addCategoryHeader(ScreenTab.WORLD, "Погода и время суток");
         addSetting(ScreenTab.WORLD, RowType.TOGGLE, "clearWeather", "Чистая погода (No Rain)",
@@ -739,7 +771,7 @@ public class PrefixMenuScreen extends Screen {
                 () -> visualConfig.timeChangerEnabled, v -> visualConfig.timeChangerEnabled = v);
 
         addSegmentedSetting(ScreenTab.WORLD, "timePreset", "Время суток",
-                "Выбор времени суток для клиента",
+                null,
                 new String[]{"День", "Закат", "Ночь"},
                 () -> {
                     long t = visualConfig.customTime;
@@ -751,6 +783,8 @@ public class PrefixMenuScreen extends Screen {
                     long[] times = {6000L, 12500L, 18000L};
                     visualConfig.customTime = times[idx];
                 });
+        withParent("timeChanger");
+        withVisibleCondition(() -> visualConfig.timeChangerEnabled);
 
         // 4. Вкладка HUD
         addCategoryHeader(ScreenTab.HUD, "Редактор HUD");
@@ -762,86 +796,147 @@ public class PrefixMenuScreen extends Screen {
                     }
                 });
 
-        addCategoryHeader(ScreenTab.HUD, "Прицел и Target HUD");
+        addCategoryHeader(ScreenTab.HUD, "Интерфейс и оверлеи");
+        addSetting(ScreenTab.HUD, RowType.TOGGLE, "customHotbar", "Кастомный хотбар",
+                "Заменяет стандартную панель слотов",
+                () -> visualConfig.customHotbar, v -> visualConfig.customHotbar = v);
+
+        addSegmentedSetting(ScreenTab.HUD, "customHotbarStyle", "Режим выбора",
+                null,
+                new String[]{"Рамка", "Полоска", "Заливка"},
+                () -> visualConfig.customHotbarStyle,
+                idx -> visualConfig.customHotbarStyle = idx);
+        withParent("customHotbar");
+
+        addSliderSetting(ScreenTab.HUD, "customHotbarAnimSpeed", "Плавность",
+                null,
+                () -> visualConfig.customHotbarAnimSpeed, v -> visualConfig.customHotbarAnimSpeed = v,
+                0.0f, 25.0f, 1.0f, "");
+        withParent("customHotbar");
+
+        addSliderSetting(ScreenTab.HUD, "customHotbarOpacity", "Прозрачность",
+                null,
+                () -> visualConfig.customHotbarOpacity, v -> visualConfig.customHotbarOpacity = v,
+                0.10f, 1.0f, 0.05f, "");
+        withParent("customHotbar");
+
+        addSliderSetting(ScreenTab.HUD, "customHotbarGap", "Отступ слотов",
+                null,
+                () -> (float) visualConfig.customHotbarGap, v -> visualConfig.customHotbarGap = Math.round(v),
+                0.0f, 4.0f, 1.0f, "px");
+        withParent("customHotbar");
+
+        addSliderSetting(ScreenTab.HUD, "customHotbarBottomOffset", "Отступ снизу",
+                null,
+                () -> (float) visualConfig.customHotbarBottomOffset, v -> visualConfig.customHotbarBottomOffset = Math.round(v),
+                0.0f, 20.0f, 1.0f, "px");
+        withParent("customHotbar");
+
+        addSetting(ScreenTab.HUD, RowType.TOGGLE, "customHotbarNumbers", "Номера 1-9",
+                null,
+                () -> visualConfig.customHotbarNumbers, v -> visualConfig.customHotbarNumbers = v);
+        withParent("customHotbar");
+
+        addSetting(ScreenTab.HUD, RowType.TOGGLE, "customHotbarStatusBars", "Статус-бары",
+                null,
+                () -> visualConfig.customHotbarStatusBars, v -> visualConfig.customHotbarStatusBars = v);
+        withParent("customHotbar");
+
+        addSegmentedSetting(ScreenTab.HUD, "customHotbarStatusLayout", "Расположение статусов",
+                null,
+                new String[]{"Сверху", "По бокам"},
+                () -> visualConfig.customHotbarStatusLayout,
+                idx -> visualConfig.customHotbarStatusLayout = idx);
+        withParent("customHotbar");
+        withVisibleCondition(() -> visualConfig.customHotbarStatusBars);
+
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "crosshair", "Свой прицел",
                 "Заменяет обычный прицел на PvP-прицел",
                 () -> visualConfig.customCrosshair, v -> visualConfig.customCrosshair = v);
 
         addSetting(ScreenTab.HUD, RowType.COLOR, "crosshairColor", "Цвет прицела",
-                "Меняет цвет своего прицела",
+                null,
                 () -> visualConfig.crosshairColor, c -> visualConfig.crosshairColor = c,
                 () -> visualConfig.crosshairRainbow, r -> visualConfig.crosshairRainbow = r);
+        withParent("crosshair");
 
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "targetHud", "Target HUD",
                 "Показывает ХП, имя и дистанцию до цели",
                 () -> visualConfig.targetHudEnabled, v -> visualConfig.targetHudEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "targetHudScale", "Масштаб Target HUD",
-                "Меняет размер плашки Target HUD",
+        addSliderSetting(ScreenTab.HUD, "targetHudScale", "Масштаб",
+                null,
                 () -> visualConfig.targetHudScale, s -> visualConfig.targetHudScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("targetHud");
 
-        addSetting(ScreenTab.HUD, RowType.TOGGLE, "targetHud3D", "3D Моделька в Target HUD",
-                "Рисует 3D-модель игрока вместо значка",
+        addSetting(ScreenTab.HUD, RowType.TOGGLE, "targetHud3D", "3D Моделька",
+                null,
                 () -> visualConfig.targetHud3DModel, v -> visualConfig.targetHud3DModel = v);
+        withParent("targetHud");
 
-        addCategoryHeader(ScreenTab.HUD, "Панели на экране");
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "watermark", "Watermark HUD",
                 "Показывает название клиента, FPS и пинг",
                 () -> visualConfig.watermarkEnabled, v -> visualConfig.watermarkEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "watermarkScale", "Масштаб Watermark",
-                "Меняет размер панели Watermark",
+        addSliderSetting(ScreenTab.HUD, "watermarkScale", "Масштаб",
+                null,
                 () -> visualConfig.watermarkScale, s -> visualConfig.watermarkScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("watermark");
 
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "fpsHud", "FPS HUD",
                 "Показывает текущий FPS на экране",
                 () -> visualConfig.fpsHudEnabled, v -> visualConfig.fpsHudEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "fpsHudScale", "Масштаб FPS HUD",
-                "Меняет размер счётчика FPS",
+        addSliderSetting(ScreenTab.HUD, "fpsHudScale", "Масштаб",
+                null,
                 () -> visualConfig.fpsHudScale, s -> visualConfig.fpsHudScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("fpsHud");
 
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "keystrokes", "Keystrokes",
                 "Показывает нажатия WASD, ЛКМ, ПКМ и Пробела",
                 () -> visualConfig.keystrokesEnabled, v -> visualConfig.keystrokesEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "keystrokesScale", "Масштаб Keystrokes",
-                "Меняет размер кнопок WASD и мыши",
+        addSliderSetting(ScreenTab.HUD, "keystrokesScale", "Масштаб",
+                null,
                 () -> visualConfig.keystrokesScale, s -> visualConfig.keystrokesScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("keystrokes");
 
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "cpsCounter", "CPS Counter",
                 "Считает клики в секунду для ЛКМ и ПКМ",
                 () -> visualConfig.cpsCounterEnabled, v -> visualConfig.cpsCounterEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "cpsCounterScale", "Масштаб CPS Counter",
-                "Меняет размер счётчика CPS",
+        addSliderSetting(ScreenTab.HUD, "cpsCounterScale", "Масштаб",
+                null,
                 () -> visualConfig.cpsCounterScale, s -> visualConfig.cpsCounterScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("cpsCounter");
 
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "armorHud", "Armor HUD",
                 "Показывает надетую броню и её прочность",
                 () -> visualConfig.armorHudEnabled, v -> visualConfig.armorHudEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "armorHudScale", "Масштаб Armor HUD",
-                "Меняет размер панели брони",
+        addSliderSetting(ScreenTab.HUD, "armorHudScale", "Масштаб",
+                null,
                 () -> visualConfig.armorHudScale, s -> visualConfig.armorHudScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("armorHud");
 
         addSetting(ScreenTab.HUD, RowType.TOGGLE, "potionHud", "Potion HUD",
                 "Показывает активные эффекты зелий и время",
                 () -> visualConfig.potionHudEnabled, v -> visualConfig.potionHudEnabled = v);
 
-        addSliderSetting(ScreenTab.HUD, "potionHudScale", "Масштаб Potion HUD",
-                "Меняет размер списка зелий",
+        addSliderSetting(ScreenTab.HUD, "potionHudScale", "Масштаб",
+                null,
                 () -> visualConfig.potionHudScale, s -> visualConfig.potionHudScale = s,
                 0.25f, 2.0f, 0.05f, "x");
+        withParent("potionHud");
 
         // 5. Вкладка THEME
-        addCategoryHeader(ScreenTab.THEME, "Оформление и обновления");
+        addCategoryHeader(ScreenTab.THEME, "Оформление и интерфейс");
         addSegmentedSetting(ScreenTab.THEME, "themePreset", "Пресет оформления",
                 "Выбор варианта чёрно-белой палитры",
                 new String[]{"Obsidian", "Ghost", "Inverted"},
@@ -850,6 +945,36 @@ public class PrefixMenuScreen extends Screen {
                     visualConfig.applyThemePreset(idx);
                     showToast("Тема оформления обновлена!", EclipseColors.BORDER_ACTIVE);
                 });
+
+        addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventory", "Кастомный инвентарь",
+                "Перерисовывает инвентарь, сундуки и подсказки в стиле Eclipse",
+                () -> visualConfig.customInventory, v -> visualConfig.customInventory = v);
+
+        addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventoryScreen", "Инвентарь",
+                null,
+                () -> visualConfig.customInventoryScreen, v -> visualConfig.customInventoryScreen = v);
+        withParent("customInventory");
+
+        addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventoryContainers", "Контейнеры",
+                null,
+                () -> visualConfig.customInventoryContainers, v -> visualConfig.customInventoryContainers = v);
+        withParent("customInventory");
+
+        addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventoryTooltips", "Тултипы",
+                null,
+                () -> visualConfig.customInventoryTooltips, v -> visualConfig.customInventoryTooltips = v);
+        withParent("customInventory");
+
+        addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventoryAnimation", "Анимация",
+                null,
+                () -> visualConfig.customInventoryAnimation, v -> visualConfig.customInventoryAnimation = v);
+        withParent("customInventory");
+
+        addSliderSetting(ScreenTab.THEME, "customInventoryOpacity", "Прозрачность",
+                null,
+                () -> visualConfig.customInventoryOpacity, v -> visualConfig.customInventoryOpacity = v,
+                0.15f, 1.0f, 0.05f, "");
+        withParent("customInventory");
 
         addSetting(ScreenTab.THEME, RowType.TOGGLE, "checkUpdates", "Проверка обновлений",
                 "Ищет новые версии мода на GitHub в фоне",
@@ -868,6 +993,7 @@ public class PrefixMenuScreen extends Screen {
         r.type = RowType.HEADER;
         r.title = title;
         settingRows.add(r);
+        lastAddedRow = r;
     }
 
     private void addSetting(ScreenTab tab, RowType type, String key, String title, String desc,
@@ -881,6 +1007,7 @@ public class PrefixMenuScreen extends Screen {
         r.toggleGetter = getter;
         r.toggleSetter = setter;
         settingRows.add(r);
+        lastAddedRow = r;
     }
 
     private void addSetting(ScreenTab tab, RowType type, String key, String title, String desc,
@@ -897,6 +1024,7 @@ public class PrefixMenuScreen extends Screen {
         r.rainbowGetter = rainGetter;
         r.rainbowSetter = rainSetter;
         settingRows.add(r);
+        lastAddedRow = r;
     }
 
     private void addSliderSetting(ScreenTab tab, String key, String title, String desc,
@@ -915,6 +1043,7 @@ public class PrefixMenuScreen extends Screen {
         r.sliderStep = step;
         r.sliderSuffix = suffix;
         settingRows.add(r);
+        lastAddedRow = r;
     }
 
     private void addSegmentedSetting(ScreenTab tab, String key, String title, String desc,
@@ -929,6 +1058,7 @@ public class PrefixMenuScreen extends Screen {
         r.optionGetter = getter;
         r.optionSetter = setter;
         settingRows.add(r);
+        lastAddedRow = r;
     }
 
     private void addButtonSetting(ScreenTab tab, String key, String title, String desc,
@@ -942,33 +1072,168 @@ public class PrefixMenuScreen extends Screen {
         r.buttonText = btnText;
         r.buttonAction = action;
         settingRows.add(r);
+        lastAddedRow = r;
+    }
+
+    private boolean isRowVisible(SettingRow r) {
+        return r.visibleCondition == null || Boolean.TRUE.equals(r.visibleCondition.get());
+    }
+
+    private boolean hasVisibleChildren(SettingRow parent) {
+        if (parent == null || parent.key == null || !Boolean.TRUE.equals(rowHasChildren.get(parent.key))) {
+            return false;
+        }
+        for (SettingRow c : settingRows) {
+            if (parent.key.equals(c.parentKey) && isRowVisible(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int computeAccordionBodyHeight(SettingRow parent) {
+        if (parent == null || parent.key == null) return 0;
+        int curY = 8;
+        int col = 0;
+        boolean any = false;
+        for (SettingRow c : settingRows) {
+            if (!parent.key.equals(c.parentKey) || !isRowVisible(c)) continue;
+            any = true;
+            if (c.type == RowType.SEGMENTED) {
+                if (col != 0) {
+                    col = 0;
+                    curY += 28;
+                }
+                curY += 26;
+            } else {
+                col++;
+                if (col >= 2) {
+                    col = 0;
+                    curY += 28;
+                }
+            }
+        }
+        if (!any) return 0;
+        if (col != 0) curY += 28;
+        return curY + 8;
+    }
+
+    private void toggleAccordion(SettingRow parent) {
+        if (!hasVisibleChildren(parent)) return;
+        boolean cur = Boolean.TRUE.equals(expandedAccordions.get(parent.key));
+        expandedAccordions.put(parent.key, !cur);
+        clampCurrentScroll();
+        repositionSettingRows();
+    }
+
+    private void clampCurrentScroll() {
+        double max = getMaxScroll();
+        double cur = getScroll();
+        if (cur > max) {
+            setScroll(max);
+        }
     }
 
     private void repositionSettingRows() {
         int listWidth = contentRight - contentLeft - 14;
-        int rowH = 44;
-        int headerH = 26;
+        int headerH = 24;
+        int cardH = 36;
         int startY = contentTop + 6 - (int) getScroll();
-
         int currentY = startY;
+
         if (isSearching()) {
-            currentY += 28;
+            currentY += 26;
+            for (SettingRow r : settingRows) {
+                if (!matchesSearch(r)) {
+                    r.width = 0;
+                    r.height = 0;
+                    continue;
+                }
+                r.x = contentLeft + 6;
+                r.y = currentY;
+                r.width = listWidth;
+                r.height = 42;
+                r.bodyBottomY = r.y + r.height;
+                if (r.type == RowType.SLIDER) {
+                    r.sliderTrackW = 110;
+                    r.sliderTrackX = r.x + r.width - r.sliderTrackW - 52;
+                }
+                currentY += 48;
+            }
+            return;
         }
 
         for (SettingRow r : settingRows) {
-            if (!matchesSearch(r)) continue;
-            if (!isSearching() && r.tab != currentTab) continue;
+            if (r.tab != currentTab) continue;
+            if (r.parentKey != null) continue; // дочерние располагаются внутри родительского аккордеона
 
             r.x = contentLeft + 6;
             r.y = currentY;
             r.width = listWidth;
             if (r.type == RowType.HEADER) {
                 r.height = headerH;
-                currentY += headerH + 6;
-            } else {
-                r.height = rowH;
-                currentY += rowH + 8;
+                r.bodyBottomY = r.y + headerH;
+                currentY += headerH + 4;
+                continue;
             }
+
+            r.height = cardH;
+            boolean hasChildren = hasVisibleChildren(r);
+            boolean exp = hasChildren && Boolean.TRUE.equals(expandedAccordions.get(r.key));
+            float anim = accordionExpandAnims.getOrDefault(r.key, exp ? 1.0f : 0.0f);
+            int targetBodyH = (hasChildren && (exp || anim > 0.01f)) ? computeAccordionBodyHeight(r) : 0;
+            int bodyH = Math.round(targetBodyH * anim);
+            r.bodyBottomY = r.y + cardH + bodyH;
+
+            if (hasChildren) {
+                int innerX = r.x + 12;
+                int innerW = r.width - 24;
+                int colGap = 12;
+                int colW = (innerW - colGap) / 2;
+                int cy = r.y + cardH + 8;
+                int col = 0;
+                for (SettingRow c : settingRows) {
+                    if (!r.key.equals(c.parentKey)) continue;
+                    if (!isRowVisible(c) || bodyH <= 2) {
+                        c.width = 0;
+                        c.height = 0;
+                        c.bodyBottomY = c.y;
+                        continue;
+                    }
+                    if (c.type == RowType.SEGMENTED) {
+                        if (col != 0) {
+                            col = 0;
+                            cy += 28;
+                        }
+                        c.x = innerX;
+                        c.y = cy;
+                        c.width = innerW;
+                        c.height = 22;
+                        c.bodyBottomY = c.y + c.height;
+                        cy += 26;
+                    } else {
+                        c.x = innerX + col * (colW + colGap);
+                        c.y = cy;
+                        c.width = colW;
+                        c.height = 26;
+                        c.bodyBottomY = c.y + c.height;
+                        if (c.type == RowType.SLIDER) {
+                            c.sliderTrackX = c.x;
+                            c.sliderTrackW = c.width;
+                        }
+                        col++;
+                        if (col >= 2) {
+                            col = 0;
+                            cy += 28;
+                        }
+                    }
+                }
+            } else if (r.type == RowType.SLIDER) {
+                r.sliderTrackW = 110;
+                r.sliderTrackX = r.x + r.width - r.sliderTrackW - 52;
+            }
+
+            currentY += cardH + bodyH + 6;
         }
     }
 
@@ -1067,17 +1332,18 @@ public class PrefixMenuScreen extends Screen {
     }
 
     private void renderMainDialog(DrawContext context, float alpha) {
-        // Плоская монохромная подложка #09090B и чёткая 1px рамка #24242A
-        int mainBg = RenderUtils.multiplyAlpha(EclipseColors.BG_WINDOW_TRANSLUCENT, alpha);
-        int outlineCol = RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
+        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+        int mainBg = RenderUtils.multiplyAlpha(p.windowBg, alpha);
+        int outlineCol = RenderUtils.multiplyAlpha(p.border, alpha);
         RenderUtils.drawFlatCard(context, dialogLeft, dialogTop, dialogWidth, dialogHeight, mainBg, outlineCol);
     }
 
     private void renderSidebar(DrawContext context, float alpha) {
-        int sidebarBg = RenderUtils.multiplyAlpha(EclipseColors.BG_WINDOW, alpha);
+        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+        int sidebarBg = RenderUtils.multiplyAlpha(p.sidebarBg, alpha);
         context.fill(dialogLeft + 1, dialogTop + 39, dialogLeft + sidebarWidth, dialogTop + dialogHeight - 1, sidebarBg);
 
-        int dividerCol = RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
+        int dividerCol = RenderUtils.multiplyAlpha(p.border, alpha);
         context.fill(dialogLeft + sidebarWidth, dialogTop + 39, dialogLeft + sidebarWidth + 1, dialogTop + dialogHeight - 1, dividerCol);
 
         int targetY = dialogTop + 48;
@@ -1089,16 +1355,16 @@ public class PrefixMenuScreen extends Screen {
         }
         animatedTabY = MathHelper.lerp(0.2f, animatedTabY, (float) targetY);
 
-        // Мягкая подсветка активной вкладки (#18181D) и тонкая вертикальная белая полоска (2px)
         context.fill(dialogLeft + 8, (int) animatedTabY, dialogLeft + sidebarWidth - 6, (int) animatedTabY + 28,
-                RenderUtils.multiplyAlpha(EclipseColors.BG_SIDEBAR_ACTIVE, alpha));
+                RenderUtils.multiplyAlpha(p.cardHeaderBg, alpha));
         context.fill(dialogLeft + 8, (int) animatedTabY + 3, dialogLeft + 10, (int) animatedTabY + 25,
-                RenderUtils.multiplyAlpha(EclipseColors.ACCENT_WHITE, alpha));
+                RenderUtils.multiplyAlpha(p.accentBg, alpha));
     }
 
     private void renderHeader(DrawContext context, float alpha) {
         try {
-            int headerPlateBg = RenderUtils.multiplyAlpha(EclipseColors.BG_CARD, alpha);
+            ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+            int headerPlateBg = RenderUtils.multiplyAlpha(p.headerBarBg, alpha);
             context.fill(dialogLeft + 1, dialogTop + 1, dialogLeft + dialogWidth - 1, dialogTop + 38, headerPlateBg);
 
             int badgeSize = 22;
@@ -1108,26 +1374,31 @@ public class PrefixMenuScreen extends Screen {
 
             int textX = badgeX + badgeSize + 8;
             MutableText logoText = Text.literal("ECLIPSE").formatted(Formatting.BOLD);
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, logoText, textX, dialogTop + 10,
-                    RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, logoText, textX, dialogTop + 10,
+                    RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
             int eclipseWidth = this.textRenderer != null ? this.textRenderer.getWidth(logoText) : 48;
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal("CLIENT"),
-                    textX + eclipseWidth + 6, dialogTop + 10, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal("CLIENT"),
+                    textX + eclipseWidth + 6, dialogTop + 10, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
 
             int subY = dialogTop + 22;
-            RenderUtils.drawMonochromeShimmer(context, this.textRenderer, "by alone.vendetta", textX, subY, alpha);
+            if (p.darkTheme) {
+                RenderUtils.drawMonochromeShimmer(context, this.textRenderer, "by alone.vendetta", textX, subY, alpha);
+            } else {
+                ClickGuiUiHelper.drawText(context, this.textRenderer, "by alone.vendetta", textX, subY,
+                        RenderUtils.multiplyAlpha(p.textSecondary, alpha));
+            }
 
             context.fill(dialogLeft + 1, dialogTop + 38, dialogLeft + dialogWidth - 1, dialogTop + 39,
-                    RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha));
+                    RenderUtils.multiplyAlpha(p.border, alpha));
 
             int fps = this.client != null ? this.client.getCurrentFps() : 60;
             int metricsX = dialogLeft + sidebarWidth + 205;
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal("• "),
-                    metricsX, dialogTop + 16, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, "• ",
+                    metricsX, dialogTop + 16, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
             int dotW = this.textRenderer != null ? this.textRenderer.getWidth("• ") : 6;
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(fps + " FPS"),
-                    metricsX + dotW, dialogTop + 16, RenderUtils.multiplyAlpha(EclipseColors.TEXT_MUTED_HUD, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, fps + " FPS",
+                    metricsX + dotW, dialogTop + 16, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
         } catch (Throwable ignored) {}
     }
 
@@ -1227,58 +1498,151 @@ public class PrefixMenuScreen extends Screen {
     }
 
     private void renderSettingsTab(DrawContext context, int mouseX, int mouseY, float alpha) {
+        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+
+        // Анимируем раскрытия и зажимаем скролл динамически
+        for (SettingRow r : settingRows) {
+            if (r.tab != currentTab || r.parentKey != null || r.type == RowType.HEADER) continue;
+            if (!hasVisibleChildren(r)) continue;
+            boolean exp = Boolean.TRUE.equals(expandedAccordions.get(r.key));
+            float curAnim = accordionExpandAnims.getOrDefault(r.key, 0.0f);
+            float nextAnim = AnimationUtil.deltaLerp(curAnim, exp ? 1.0f : 0.0f, 16.0f, screenDeltaSec);
+            if (Math.abs(nextAnim - (exp ? 1.0f : 0.0f)) < 0.005f) nextAnim = exp ? 1.0f : 0.0f;
+            accordionExpandAnims.put(r.key, nextAnim);
+        }
+        clampCurrentScroll();
         repositionSettingRows();
-        VisualConfig cfg = VisualConfig.getInstance();
 
         for (SettingRow r : settingRows) {
-            if (r.tab != currentTab) continue;
+            if (r.tab != currentTab || r.parentKey != null) continue;
+            if (r.bodyBottomY < contentTop || r.y > contentBottom) continue;
 
-            // Проверка видимости
-            if (r.y + r.height < contentTop || r.y > contentBottom) continue;
-
-            // 1. Отрисовка заголовка категории
             if (r.type == RowType.HEADER) {
-                context.fill(r.x + 2, r.y + 10, r.x + 5, r.y + 20, RenderUtils.multiplyAlpha(EclipseColors.ACCENT_WHITE, alpha));
-
+                context.fill(r.x + 2, r.y + 8, r.x + 5, r.y + 18, RenderUtils.multiplyAlpha(p.accentBg, alpha));
                 String titleText = r.title.toUpperCase();
-                RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(titleText).formatted(Formatting.BOLD),
-                        r.x + 12, r.y + 11, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+                ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal(titleText).formatted(Formatting.BOLD),
+                        r.x + 12, r.y + 9, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
                 int titleW = this.textRenderer.getWidth(titleText);
                 int lineStart = r.x + 18 + titleW;
                 int lineEnd = r.x + r.width - 8;
                 if (lineEnd > lineStart) {
-                    context.fill(lineStart, r.y + 15, lineEnd, r.y + 16, RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha));
+                    context.fill(lineStart, r.y + 13, lineEnd, r.y + 14, RenderUtils.multiplyAlpha(p.border, alpha));
                 }
                 continue;
             }
 
-            // 2. Отрисовка плоской карточки
-            boolean hovered = mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.y + r.height;
+            boolean hasChildren = hasVisibleChildren(r);
+            boolean exp = hasChildren && Boolean.TRUE.equals(expandedAccordions.get(r.key));
+            int bodyH = Math.max(0, r.bodyBottomY - (r.y + r.height));
+            int totalH = r.height + bodyH;
+            boolean headerHover = mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.y + r.height;
+            boolean activeMod = (r.type != RowType.TOGGLE || r.toggleGetter == null || Boolean.TRUE.equals(r.toggleGetter.get()));
 
-            int rowBg = hovered ? RenderUtils.multiplyAlpha(EclipseColors.BG_HOVER, alpha) : RenderUtils.multiplyAlpha(EclipseColors.BG_CARD, alpha);
-            int rowBorder = hovered ? RenderUtils.multiplyAlpha(EclipseColors.BORDER_ACTIVE, alpha) : RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
-            RenderUtils.drawFlatCard(context, r.x, r.y, r.width, r.height, rowBg, rowBorder);
+            int headerBg = RenderUtils.multiplyAlpha(headerHover ? p.cardHeaderHoverBg : p.cardHeaderBg, alpha);
+            int cardBorder = RenderUtils.multiplyAlpha((headerHover || exp || (r.type == RowType.TOGGLE && activeMod)) ? p.borderActive : p.border, alpha);
 
-            // Название и описание
-            int textY = r.y + (r.description != null ? 8 : 17);
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(r.title).formatted(Formatting.BOLD),
-                    r.x + 12, textY, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+            context.fill(r.x + 1, r.y + 1, r.x + r.width - 1, r.y + r.height, headerBg);
+
+            int rightReserved = hasChildren ? 64 : (r.type == RowType.SEGMENTED ? (r.options != null ? r.options.length * 58 + 16 : 120) : (r.type == RowType.SLIDER ? 170 : 54));
+            int maxTextW = Math.max(60, r.width - rightReserved - 16);
+            int textY = r.y + (r.description != null ? 7 : 14);
+            int titleCol = RenderUtils.multiplyAlpha(activeMod ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.45f), alpha);
+            ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, r.title, maxTextW),
+                    r.x + 10, textY, titleCol);
 
             if (r.description != null) {
-                RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(r.description),
-                        r.x + 12, textY + 13, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+                ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, r.description, maxTextW),
+                        r.x + 10, textY + 13, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
             }
 
-            // Правая интерактивная часть
-            int ctrlY = r.y + (r.height - 18) / 2;
-            renderSettingControl(context, r, ctrlY, alpha);
+            if (hasChildren) {
+                String arrow = exp ? "▾" : "▸";
+                int arrowCol = RenderUtils.multiplyAlpha((headerHover || exp) ? p.textPrimary : p.textSecondary, alpha);
+                ClickGuiUiHelper.drawText(context, this.textRenderer, arrow, r.x + r.width - 52, r.y + 14, arrowCol);
+            }
+
+            int ctrlY = r.y + (r.height - 16) / 2;
+            renderSettingControl(context, p, r, ctrlY, false, alpha, mouseX, mouseY);
+
+            if (bodyH > 2) {
+                int bodyTop = r.y + r.height;
+                int bodyBot = r.bodyBottomY - 1;
+                context.fill(r.x + 1, bodyTop - 1, r.x + r.width - 1, bodyTop, RenderUtils.multiplyAlpha(p.innerDivider, alpha));
+                context.fill(r.x + 1, bodyTop, r.x + r.width - 1, bodyBot, RenderUtils.multiplyAlpha(p.cardBodyBg, alpha));
+
+                int scTop = Math.max(contentTop, bodyTop);
+                int scBot = Math.min(contentBottom, bodyBot);
+                if (scBot > scTop) {
+                    context.enableScissor(r.x + 1, scTop, r.x + r.width - 1, scBot);
+                    boolean dimmed = !activeMod;
+                    for (SettingRow c : settingRows) {
+                        if (!r.key.equals(c.parentKey) || c.width <= 0 || c.height <= 0) continue;
+                        renderAccordionChildCell(context, p, c, dimmed, mouseX, mouseY);
+                    }
+                    context.disableScissor();
+                }
+            }
+
+            RenderUtils.drawBorder(context, r.x, r.y, r.width, totalH, cardBorder);
         }
+    }
+
+    private void renderAccordionChildCell(DrawContext context, ClickGuiUiHelper.Palette p, SettingRow c, boolean dimmed, int mouseX, int mouseY) {
+        boolean hov = mouseX >= c.x && mouseX <= c.x + c.width && mouseY >= c.y && mouseY <= c.y + c.height;
+        switch (c.type) {
+            case TOGGLE -> {
+                boolean on = c.toggleGetter != null && Boolean.TRUE.equals(c.toggleGetter.get());
+                int labelCol = dimmed ? p.textMuted : (hov ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+                ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - 28),
+                        c.x, c.y + 8, labelCol);
+                ClickGuiUiHelper.drawMiniToggle(context, p, c.x + c.width - 22, c.y + 6, on, dimmed);
+            }
+            case SLIDER -> {
+                float val = c.sliderGetter != null ? c.sliderGetter.get() : 0f;
+                float pct = c.sliderMax > c.sliderMin ? (val - c.sliderMin) / (c.sliderMax - c.sliderMin) : 0f;
+                Text valText = getCachedSettingSliderText(c, val);
+                String label = ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - this.textRenderer.getWidth(valText) - 6);
+                ClickGuiUiHelper.drawCompactSliderCell(context, this.textRenderer, p, c.x, c.y, c.width, label, valText, pct, dimmed, hov);
+            }
+            case SEGMENTED -> {
+                if (c.options != null && c.options.length > 0) {
+                    int sel = c.optionGetter != null ? c.optionGetter.get() : 0;
+                    ClickGuiUiHelper.drawSegmentedBar(context, this.textRenderer, p, c.x, c.y + 2, c.width,
+                            c.title, c.options, sel, dimmed, mouseX, mouseY);
+                }
+            }
+            case COLOR -> {
+                int col = c.colorGetter != null ? c.colorGetter.get() : 0xFFFFFFFF;
+                boolean rain = c.rainbowGetter != null && c.rainbowGetter.get();
+                int labelCol = dimmed ? p.textMuted : (hov ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+                ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - 24),
+                        c.x, c.y + 8, labelCol);
+                int swatchX = c.x + c.width - 20;
+                int swatchY = c.y + 6;
+                if (rain) {
+                    RenderUtils.drawHueBar(context, swatchX, swatchY, 20, 12);
+                } else {
+                    RenderUtils.drawFlatCard(context, swatchX, swatchY, 20, 12, col | 0xFF000000, dimmed ? p.border : p.borderActive);
+                }
+            }
+            default -> {}
+        }
+    }
+
+    private Text getCachedSettingSliderText(SettingRow r, float val) {
+        if (Float.compare(r.lastSliderVal, val) != 0 || r.cachedSliderText == null) {
+            r.lastSliderVal = val;
+            r.cachedSliderText = Text.literal(ClickGuiUiHelper.formatSettingValue(
+                    r.title, val, r.sliderMin, r.sliderMax, r.sliderStep, r.sliderSuffix));
+        }
+        return r.cachedSliderText;
     }
 
     private void renderSearchTab(DrawContext context, int mouseX, int mouseY, float alpha) {
         repositionSettingRows();
         hidePrefixTabWidgets();
+        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
 
         int matchCount = 0;
         for (SettingRow r : settingRows) {
@@ -1287,64 +1651,63 @@ public class PrefixMenuScreen extends Screen {
 
         int startY = contentTop + 6 - (int) getScroll();
 
-        // 1. Шапка результатов поиска
         if (startY + 20 >= contentTop && startY <= contentBottom) {
             String queryDisplay = searchQuery.length() > 22 ? searchQuery.substring(0, 20) + "..." : searchQuery;
             String headerTitle = "ПОИСК: \"" + queryDisplay + "\"";
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(headerTitle).formatted(Formatting.BOLD),
-                    contentLeft + 8, startY + 2, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal(headerTitle).formatted(Formatting.BOLD),
+                    contentLeft + 8, startY + 2, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
             String countText = "Найдено: " + matchCount;
             int countW = this.textRenderer.getWidth(countText);
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(countText),
-                    contentRight - countW - 14, startY + 2, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, countText,
+                    contentRight - countW - 14, startY + 2, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
 
-            context.fill(contentLeft + 6, startY + 18, contentRight - 8, startY + 19, RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha));
+            context.fill(contentLeft + 6, startY + 18, contentRight - 8, startY + 19, RenderUtils.multiplyAlpha(p.border, alpha));
         }
 
-        // 2. Если ничего не найдено
         if (matchCount == 0) {
             int emptyY = contentTop + (contentBottom - contentTop) / 2 - 20;
             String noMatch = "Модули по запросу \"" + searchQuery + "\" не найдены";
-            String tip = "Попробуйте: туман, hud, fps, cps, щит, броня";
-            RenderUtils.drawCenteredTextWithShadow(context, this.textRenderer, Text.literal(noMatch),
-                    contentLeft + (contentRight - contentLeft) / 2, emptyY, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
-            RenderUtils.drawCenteredTextWithShadow(context, this.textRenderer, Text.literal(tip),
-                    contentLeft + (contentRight - contentLeft) / 2, emptyY + 16, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+            String tip = "Попробуйте: туман, hud, fps, хотбар, инвентарь";
+            ClickGuiUiHelper.drawCenteredText(context, this.textRenderer, noMatch,
+                    contentLeft + (contentRight - contentLeft) / 2, emptyY, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
+            ClickGuiUiHelper.drawCenteredText(context, this.textRenderer, tip,
+                    contentLeft + (contentRight - contentLeft) / 2, emptyY + 16, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
             return;
         }
 
-        // 3. Найденные карточки с тегом категории
         for (SettingRow r : settingRows) {
             if (!matchesSearch(r)) continue;
             if (r.y + r.height < contentTop || r.y > contentBottom) continue;
 
-            boolean hovered = mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.height;
-
-            int rowBg = hovered ? RenderUtils.multiplyAlpha(EclipseColors.BG_HOVER, alpha) : RenderUtils.multiplyAlpha(EclipseColors.BG_CARD, alpha);
-            int rowBorder = hovered ? RenderUtils.multiplyAlpha(EclipseColors.BORDER_ACTIVE, alpha) : RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
+            boolean hovered = mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.y + r.height;
+            int rowBg = RenderUtils.multiplyAlpha(hovered ? p.cardHeaderHoverBg : p.cardHeaderBg, alpha);
+            int rowBorder = RenderUtils.multiplyAlpha(hovered ? p.borderActive : p.border, alpha);
             RenderUtils.drawFlatCard(context, r.x, r.y, r.width, r.height, rowBg, rowBorder);
 
             String tabTag = "[" + r.tab.title.toUpperCase() + "]";
             int tagW = this.textRenderer.getWidth(tabTag);
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(tabTag),
-                    r.x + 12, r.y + 8, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, tabTag,
+                    r.x + 12, r.y + (r.description != null ? 8 : 16), RenderUtils.multiplyAlpha(p.textSecondary, alpha));
 
-            RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(r.title).formatted(Formatting.BOLD),
-                    r.x + 18 + tagW, r.y + 8, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+            ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal(r.title).formatted(Formatting.BOLD),
+                    r.x + 18 + tagW, r.y + (r.description != null ? 8 : 16), RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
             if (r.description != null && !r.description.isEmpty()) {
-                RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal(r.description),
-                        r.x + 12, r.y + 23, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+                ClickGuiUiHelper.drawText(context, this.textRenderer, r.description,
+                        r.x + 12, r.y + 23, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
             }
 
-            int ctrlY = r.y + (r.height - 18) / 2;
-            renderSettingControl(context, r, ctrlY, alpha);
+            int ctrlY = r.y + (r.height - 16) / 2;
+            renderSettingControl(context, p, r, ctrlY, false, alpha, mouseX, mouseY);
         }
     }
 
-    private void renderSettingControl(DrawContext context, SettingRow r, int ctrlY, float alpha) {
-        int ctrlX = r.x + r.width - 44;
+    private void renderSettingControl(
+            DrawContext context, ClickGuiUiHelper.Palette p, SettingRow r,
+            int ctrlY, boolean dimmed, float alpha, int mouseX, int mouseY
+    ) {
+        int ctrlX = r.x + r.width - 38;
 
         switch (r.type) {
             case TOGGLE -> {
@@ -1352,82 +1715,80 @@ public class PrefixMenuScreen extends Screen {
                 float prog = toggleAnimMap.getOrDefault(r.key, act ? 1f : 0f);
                 prog = AnimationUtil.deltaLerp(prog, act ? 1f : 0f, 14.0f, screenDeltaSec);
                 toggleAnimMap.put(r.key, prog);
-
-                RenderUtils.drawToggleSwitch(context, ctrlX, ctrlY, 34, 18, act, prog);
+                ClickGuiUiHelper.drawMainToggle(context, p, ctrlX, ctrlY, prog);
             }
             case SLIDER -> {
                 float val = r.sliderGetter != null ? r.sliderGetter.get() : 0f;
-                float targetNorm = (val - r.sliderMin) / (r.sliderMax - r.sliderMin);
+                float targetNorm = r.sliderMax > r.sliderMin ? (val - r.sliderMin) / (r.sliderMax - r.sliderMin) : 0f;
                 float smoothNorm = sliderAnimMap.getOrDefault(r.key, targetNorm);
                 smoothNorm = AnimationUtil.deltaLerp(smoothNorm, targetNorm, 16.0f, screenDeltaSec);
                 sliderAnimMap.put(r.key, smoothNorm);
 
                 int sliderW = 110;
-                int sliderX = r.x + r.width - sliderW - 54;
-                int sliderY = r.y + (r.height - 14) / 2;
+                int sliderX = r.x + r.width - sliderW - 52;
+                int sliderY = r.y + r.height / 2 - 1;
+                r.sliderTrackX = sliderX;
+                r.sliderTrackW = sliderW;
 
-                RenderUtils.drawSlider(context, sliderX, sliderY, sliderW, 14, smoothNorm,
-                        EclipseColors.TRACK_BG,
-                        EclipseColors.ACCENT_WHITE,
-                        EclipseColors.ACCENT_WHITE,
-                        EclipseColors.BG_WINDOW);
-
-                if (Float.compare(r.lastSliderVal, val) != 0 || r.cachedSliderText == null) {
-                    r.lastSliderVal = val;
-                    int scaled = Math.round(val * 100.0f);
-                    int abs = Math.abs(scaled);
-                    String str = (scaled < 0 ? "-" : "") + (abs / 100) + "."
-                            + ((abs % 100) < 10 ? "0" : "") + (abs % 100)
-                            + (r.sliderSuffix != null ? r.sliderSuffix : "");
-                    r.cachedSliderText = Text.literal(str);
+                context.fill(sliderX, sliderY, sliderX + sliderW, sliderY + 2, p.trackBg);
+                int fillW = Math.round(sliderW * MathHelper.clamp(smoothNorm, 0f, 1f));
+                if (fillW > 0) {
+                    context.fill(sliderX, sliderY, sliderX + fillW, sliderY + 2, p.accentBg);
                 }
-                RenderUtils.drawTextWithShadow(context, this.textRenderer, r.cachedSliderText,
-                        r.x + r.width - 48, r.y + (r.height - 8) / 2, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
+                int knobX = MathHelper.clamp(sliderX + fillW - 2, sliderX, sliderX + sliderW - 4);
+                context.fill(knobX, sliderY - 3, knobX + 4, sliderY + 5, p.accentBg);
+
+                Text valText = getCachedSettingSliderText(r, val);
+                ClickGuiUiHelper.drawText(context, this.textRenderer, valText,
+                        r.x + r.width - 46, r.y + (r.height - 8) / 2, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
             }
             case COLOR -> {
                 int col = r.colorGetter != null ? r.colorGetter.get() : 0xFFFFFFFF;
                 boolean rain = r.rainbowGetter != null && r.rainbowGetter.get();
-                int swatchW = 38;
-                int swatchH = 18;
+                int swatchW = 34;
+                int swatchH = 16;
                 int swatchX = r.x + r.width - swatchW - 10;
 
                 if (rain) {
                     RenderUtils.drawHueBar(context, swatchX, ctrlY, swatchW, swatchH);
                 } else {
-                    RenderUtils.drawFlatCard(context, swatchX, ctrlY, swatchW, swatchH, col | 0xFF000000, EclipseColors.BORDER_ACTIVE);
+                    RenderUtils.drawFlatCard(context, swatchX, ctrlY, swatchW, swatchH, col | 0xFF000000, p.borderActive);
                 }
             }
             case SEGMENTED -> {
                 if (r.options != null && r.options.length > 0) {
                     int sel = r.optionGetter != null ? r.optionGetter.get() : 0;
                     int segW = 54;
-                    int totalW = r.options.length * (segW + 3);
+                    int totalW = r.options.length * (segW + 2);
                     int startSegX = r.x + r.width - totalW - 10;
 
                     for (int s = 0; s < r.options.length; s++) {
-                        int sx = startSegX + s * (segW + 3);
+                        int sx = startSegX + s * (segW + 2);
                         boolean isSel = (s == sel);
-                        int sBg = isSel ? RenderUtils.multiplyAlpha(EclipseColors.ACCENT_WHITE, alpha)
-                                : RenderUtils.multiplyAlpha(EclipseColors.TRACK_BG, alpha);
-                        int sBorder = isSel ? RenderUtils.multiplyAlpha(EclipseColors.BORDER_ACTIVE, alpha)
-                                : RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
-                        int sText = isSel ? EclipseColors.TEXT_ON_ACCENT : EclipseColors.TEXT_SECONDARY;
+                        int sBg = RenderUtils.multiplyAlpha(isSel ? p.accentBg : p.segBg, alpha);
+                        int sBorder = RenderUtils.multiplyAlpha(isSel ? p.borderActive : p.border, alpha);
+                        int sText = isSel ? p.textOnAccent : p.textSecondary;
 
-                        RenderUtils.drawFlatCard(context, sx, ctrlY, segW, 18, sBg, sBorder);
-                        RenderUtils.drawCenteredTextWithShadow(context, this.textRenderer, Text.literal(r.options[s]),
-                                sx + segW / 2, ctrlY + 5, sText);
+                        RenderUtils.drawFlatCard(context, sx, ctrlY, segW, 16, sBg, sBorder);
+                        if (isSel) {
+                            context.drawText(this.textRenderer, r.options[s],
+                                    sx + (segW - this.textRenderer.getWidth(r.options[s])) / 2, ctrlY + 4, sText, false);
+                        } else {
+                            ClickGuiUiHelper.drawCenteredText(context, this.textRenderer, r.options[s],
+                                    sx + segW / 2, ctrlY + 4, sText);
+                        }
                     }
                 }
             }
             case BUTTON -> {
                 int btnW = 68;
                 int btnX = r.x + r.width - btnW - 10;
-                RenderUtils.drawFlatCard(context, btnX, ctrlY, btnW, 18,
-                        RenderUtils.multiplyAlpha(EclipseColors.BG_SIDEBAR_ACTIVE, alpha),
-                        RenderUtils.multiplyAlpha(EclipseColors.BORDER_ACTIVE, alpha));
-                RenderUtils.drawCenteredTextWithShadow(context, this.textRenderer,
+                RenderUtils.drawFlatCard(context, btnX, ctrlY, btnW, 16,
+                        RenderUtils.multiplyAlpha(p.cardBodyBg, alpha),
+                        RenderUtils.multiplyAlpha(p.borderActive, alpha));
+                ClickGuiUiHelper.drawCenteredText(context, this.textRenderer,
                         Text.literal(r.buttonText != null ? r.buttonText : "ОТКРЫТЬ").formatted(Formatting.BOLD),
-                        btnX + btnW / 2, ctrlY + 5, EclipseColors.TEXT_PRIMARY);
+                        btnX + btnW / 2, ctrlY + 4, p.textPrimary);
             }
             default -> {}
         }
@@ -1435,20 +1796,19 @@ public class PrefixMenuScreen extends Screen {
 
     private void renderScrollbar(DrawContext context, float alpha) {
         if (!hasScrollbar()) return;
+        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
 
         double maxScroll = getMaxScroll();
         int trackH = contentBottom - contentTop;
         int trackX = contentRight - 4;
         int trackY = contentTop;
 
-        // Дорожка скролла
-        context.fill(trackX, trackY, trackX + 4, trackY + trackH, RenderUtils.multiplyAlpha(EclipseColors.BG_CARD, alpha));
+        context.fill(trackX, trackY, trackX + 3, trackY + trackH, RenderUtils.multiplyAlpha(p.trackBg, alpha));
 
-        // Бегунок
         int thumbH = Math.max(22, (int) ((double) trackH / (trackH + maxScroll) * trackH));
         int thumbY = trackY + (int) ((getScroll() / maxScroll) * (trackH - thumbH));
 
-        context.fill(trackX, thumbY, trackX + 4, thumbY + thumbH, RenderUtils.multiplyAlpha(EclipseColors.TEXT_SECONDARY, alpha));
+        context.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
     }
 
     private void renderToast(DrawContext context) {
@@ -1713,16 +2073,55 @@ public class PrefixMenuScreen extends Screen {
                 }
             }
 
-            // 9. Интерактивные строки настроек (в режиме поиска или во вкладках настроек)
+            // 9. Интерактивные строки настроек и аккордеоны (в режиме поиска или во вкладках настроек)
             if (isSearching() || currentTab != ScreenTab.PREFIXES) {
                 if (mouseY >= contentTop && mouseY <= contentBottom && mouseX >= contentLeft && mouseX <= contentRight) {
-                    for (SettingRow r : settingRows) {
-                        if (!matchesSearch(r)) continue;
-                        if (!isSearching() && r.tab != currentTab) continue;
+                    if (isSearching()) {
+                        for (SettingRow r : settingRows) {
+                            if (!matchesSearch(r)) continue;
+                            if (mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.y + r.height) {
+                                handleSettingRowClick(r, mouseX, mouseY, false);
+                                return true;
+                            }
+                        }
+                    } else {
+                        for (SettingRow r : settingRows) {
+                            if (r.tab != currentTab || r.parentKey != null || r.type == RowType.HEADER) continue;
+                            boolean hasChildren = hasVisibleChildren(r);
 
-                        if (mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.y + r.height) {
-                            handleSettingRowClick(r, mouseX, mouseY);
-                            return true;
+                            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                                if (hasChildren && mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.bodyBottomY) {
+                                    toggleAccordion(r);
+                                    return true;
+                                }
+                                continue;
+                            }
+
+                            if (mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY < r.y + r.height) {
+                                if (hasChildren) {
+                                    int toggleX = r.x + r.width - 38;
+                                    if (mouseX >= toggleX - 4 && mouseX <= r.x + r.width) {
+                                        handleSettingRowClick(r, mouseX, mouseY, false);
+                                    } else {
+                                        toggleAccordion(r);
+                                    }
+                                } else {
+                                    handleSettingRowClick(r, mouseX, mouseY, false);
+                                }
+                                return true;
+                            }
+
+                            if (hasChildren && Boolean.TRUE.equals(expandedAccordions.get(r.key))
+                                    && mouseX >= r.x && mouseX <= r.x + r.width
+                                    && mouseY >= r.y + r.height && mouseY <= r.bodyBottomY) {
+                                for (SettingRow c : settingRows) {
+                                    if (!r.key.equals(c.parentKey) || c.width <= 0 || c.height <= 0) continue;
+                                    if (mouseX >= c.x && mouseX <= c.x + c.width && mouseY >= c.y && mouseY <= c.y + c.height) {
+                                        handleSettingRowClick(c, mouseX, mouseY, true);
+                                        return true;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1735,9 +2134,8 @@ public class PrefixMenuScreen extends Screen {
         }
     }
 
-    private void handleSettingRowClick(SettingRow r, double mouseX, double mouseY) {
+    private void handleSettingRowClick(SettingRow r, double mouseX, double mouseY, boolean isChildCell) {
         if (r.type == RowType.HEADER) return;
-        int ctrlY = r.y + (r.height - 18) / 2;
 
         switch (r.type) {
             case TOGGLE -> {
@@ -1746,22 +2144,26 @@ public class PrefixMenuScreen extends Screen {
                     r.toggleSetter.accept(newVal);
                     ru.eclipse.client.module.ModuleManager.getInstance().syncConfigsToModules();
                     visualConfig.save();
+                    clampCurrentScroll();
+                    repositionSettingRows();
                     showToast(r.title + ": " + (newVal ? "ВКЛ" : "ВЫКЛ"),
                             newVal ? EclipseColors.BORDER_ACTIVE : EclipseColors.TEXT_SECONDARY);
                 }
             }
             case SLIDER -> {
-                int sliderW = 110;
-                int sliderX = r.x + r.width - sliderW - 54;
-                if (mouseX >= sliderX - 6 && mouseX <= sliderX + sliderW + 6) {
+                int sliderW = isChildCell ? r.width : 110;
+                int sliderX = isChildCell ? r.x : (r.x + r.width - sliderW - 52);
+                r.sliderTrackX = sliderX;
+                r.sliderTrackW = sliderW;
+                if (isChildCell || (mouseX >= sliderX - 6 && mouseX <= sliderX + sliderW + 6)) {
                     activeDraggingSlider = r;
                     updateSliderFromMouse(r, mouseX);
                 }
             }
             case COLOR -> {
-                int swatchW = 38;
-                int swatchX = r.x + r.width - swatchW - 10;
-                if (mouseX >= swatchX && mouseX <= swatchX + swatchW) {
+                int swatchW = isChildCell ? 20 : 34;
+                int swatchX = isChildCell ? (r.x + r.width - swatchW) : (r.x + r.width - swatchW - 10);
+                if (isChildCell || (mouseX >= swatchX && mouseX <= swatchX + swatchW)) {
                     int curCol = r.colorGetter != null ? r.colorGetter.get() : 0xFFFF0055;
                     boolean rain = r.rainbowGetter != null && r.rainbowGetter.get();
                     colorPicker.open(r.title, curCol, rain, 1.0f, true, (int) mouseX, (int) mouseY,
@@ -1775,19 +2177,47 @@ public class PrefixMenuScreen extends Screen {
             }
             case SEGMENTED -> {
                 if (r.options != null && r.options.length > 0) {
-                    int segW = 54;
-                    int totalW = r.options.length * (segW + 3);
-                    int startSegX = r.x + r.width - totalW - 10;
-                    for (int s = 0; s < r.options.length; s++) {
-                        int sx = startSegX + s * (segW + 3);
-                        if (mouseX >= sx && mouseX <= sx + segW) {
-                            if (r.optionSetter != null) {
-                                r.optionSetter.accept(s);
-                                ru.eclipse.client.module.ModuleManager.getInstance().syncConfigsToModules();
-                                visualConfig.save();
-                                showToast(r.title + " → " + r.options[s], EclipseColors.BORDER_ACTIVE);
+                    if (isChildCell) {
+                        int barW;
+                        int barX;
+                        if (r.title != null && !r.title.isEmpty() && this.textRenderer != null) {
+                            int labelW = this.textRenderer.getWidth(r.title) + 10;
+                            int minBarW = Math.min(r.width - labelW, Math.max(120, r.options.length * 56));
+                            barW = Math.max(96, Math.min(r.width - labelW, Math.max(minBarW, (int) (r.width * 0.56f))));
+                            barX = r.x + r.width - barW;
+                        } else {
+                            barX = r.x;
+                            barW = r.width;
+                        }
+                        if (mouseX >= barX && mouseX <= barX + barW) {
+                            int innerW = barW - 2;
+                            for (int s = 0; s < r.options.length; s++) {
+                                int sx = barX + 1 + (innerW * s) / r.options.length;
+                                int nx = barX + 1 + (innerW * (s + 1)) / r.options.length;
+                                if (mouseX >= sx && mouseX < nx && r.optionSetter != null) {
+                                    r.optionSetter.accept(s);
+                                    ru.eclipse.client.module.ModuleManager.getInstance().syncConfigsToModules();
+                                    visualConfig.save();
+                                    showToast(r.title + " → " + r.options[s], EclipseColors.BORDER_ACTIVE);
+                                    break;
+                                }
                             }
-                            break;
+                        }
+                    } else {
+                        int segW = 54;
+                        int totalW = r.options.length * (segW + 2);
+                        int startSegX = r.x + r.width - totalW - 10;
+                        for (int s = 0; s < r.options.length; s++) {
+                            int sx = startSegX + s * (segW + 2);
+                            if (mouseX >= sx && mouseX <= sx + segW) {
+                                if (r.optionSetter != null) {
+                                    r.optionSetter.accept(s);
+                                    ru.eclipse.client.module.ModuleManager.getInstance().syncConfigsToModules();
+                                    visualConfig.save();
+                                    showToast(r.title + " → " + r.options[s], EclipseColors.BORDER_ACTIVE);
+                                }
+                                break;
+                            }
                         }
                     }
                 }
@@ -1837,8 +2267,8 @@ public class PrefixMenuScreen extends Screen {
 
     private void updateSliderFromMouse(SettingRow r, double mouseX) {
         try {
-            int sliderW = 110;
-            int sliderX = r.x + r.width - sliderW - 54;
+            int sliderW = r.sliderTrackW > 0 ? r.sliderTrackW : 110;
+            int sliderX = r.sliderTrackW > 0 ? r.sliderTrackX : (r.x + r.width - sliderW - 52);
             float norm = (float) MathHelper.clamp((mouseX - sliderX) / (double) sliderW, 0.0, 1.0);
             float rawVal = r.sliderMin + norm * (r.sliderMax - r.sliderMin);
             float steppedVal = Math.round(rawVal / r.sliderStep) * r.sliderStep;
@@ -2020,20 +2450,27 @@ public class PrefixMenuScreen extends Screen {
         int totalContentH;
 
         if (isSearching()) {
-            int totalH = 36;
+            int totalH = 34;
             for (SettingRow r : settingRows) {
                 if (matchesSearch(r)) {
-                    totalH += 52;
+                    totalH += 48;
                 }
             }
             totalContentH = totalH;
         } else if (currentTab == ScreenTab.PREFIXES) {
             totalContentH = prefixCards.size() * 60 + 160;
         } else {
-            int totalH = 20;
+            int totalH = 14;
             for (SettingRow r : settingRows) {
-                if (r.tab == currentTab) {
-                    totalH += (r.type == RowType.HEADER ? 32 : 52);
+                if (r.tab != currentTab || r.parentKey != null) continue;
+                if (r.type == RowType.HEADER) {
+                    totalH += 28;
+                } else {
+                    boolean hasChildren = hasVisibleChildren(r);
+                    boolean exp = hasChildren && Boolean.TRUE.equals(expandedAccordions.get(r.key));
+                    float anim = accordionExpandAnims.getOrDefault(r.key, exp ? 1.0f : 0.0f);
+                    int bodyH = (hasChildren && (exp || anim > 0.01f)) ? Math.round(computeAccordionBodyHeight(r) * anim) : 0;
+                    totalH += 36 + bodyH + 6;
                 }
             }
             totalContentH = totalH;

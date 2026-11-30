@@ -5,6 +5,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 import org.joml.Matrix3x2fStack;
@@ -22,6 +23,7 @@ import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.EclipseTheme;
 import ru.example.donorprefix.gui.RenderUtils;
 import ru.example.donorprefix.gui.UpdateNoticeOverlay;
+import ru.example.donorprefix.visual.CustomInventoryRenderer;
 
 @Mixin(Screen.class)
 public abstract class ScreenMixin {
@@ -141,6 +143,7 @@ public abstract class ScreenMixin {
     private boolean shouldApplyTransition() {
         Object self = this;
         if (self instanceof net.minecraft.client.gui.screen.ChatScreen) return false;
+        if (self instanceof HandledScreen<?> hs && CustomInventoryRenderer.isScreenHandledByMod(hs)) return false;
         return true;
     }
 

@@ -34,6 +34,8 @@ public final class ModuleManager {
     public static volatile TargetHUDModule TARGET_HUD;
     public static volatile LowFireModule LOW_FIRE;
     public static volatile NoOverlayModule NO_OVERLAY;
+    public static volatile CustomHotbarModule CUSTOM_HOTBAR;
+    public static volatile CustomInventoryModule CUSTOM_INVENTORY;
 
     private final List<Module> modules = new CopyOnWriteArrayList<>();
     private final Map<Class<? extends Module>, Module> moduleClassMap = new HashMap<>();
@@ -67,6 +69,8 @@ public final class ModuleManager {
         WEATHER_CHANGER = register(new WeatherChangerModule());
 
         // 5. HUD & Оверлеи
+        CUSTOM_HOTBAR = register(new CustomHotbarModule());
+        CUSTOM_INVENTORY = register(new CustomInventoryModule());
         TARGET_HUD = register(new TargetHUDModule());
         LOW_FIRE = register(new LowFireModule());
         NO_OVERLAY = register(new NoOverlayModule());
@@ -206,6 +210,31 @@ public final class ModuleManager {
                 else if (crosshair.getStyle().is("Circle")) vcfg.crosshairType = 2;
                 else vcfg.crosshairType = 3;
             }
+
+            CustomHotbarModule hotbar = getModule(CustomHotbarModule.class);
+            if (hotbar != null) {
+                vcfg.customHotbar = hotbar.isEnabled();
+                if (hotbar.getHighlightStyle().is("Полоска")) vcfg.customHotbarStyle = 1;
+                else if (hotbar.getHighlightStyle().is("Заливка")) vcfg.customHotbarStyle = 2;
+                else vcfg.customHotbarStyle = 0;
+                vcfg.customHotbarAnimSpeed = Math.max(0.0f, Math.min(25.0f, hotbar.getAnimSpeed().getFloatValue()));
+                vcfg.customHotbarGap = Math.max(0, Math.min(4, hotbar.getSlotGap().getIntValue()));
+                vcfg.customHotbarBottomOffset = Math.max(0, Math.min(20, hotbar.getBottomOffset().getIntValue()));
+                vcfg.customHotbarOpacity = Math.max(0.10f, Math.min(1.0f, hotbar.getBgOpacity().getFloatValue()));
+                vcfg.customHotbarNumbers = hotbar.getSlotNumbers().isEnabled();
+                vcfg.customHotbarStatusBars = hotbar.getStatusBars().isEnabled();
+                vcfg.customHotbarStatusLayout = hotbar.getStatusLayout().is("По бокам") ? 1 : 0;
+            }
+
+            CustomInventoryModule inv = getModule(CustomInventoryModule.class);
+            if (inv != null) {
+                vcfg.customInventory = inv.isEnabled();
+                vcfg.customInventoryScreen = inv.getInventory().isEnabled();
+                vcfg.customInventoryContainers = inv.getContainers().isEnabled();
+                vcfg.customInventoryTooltips = inv.getTooltips().isEnabled();
+                vcfg.customInventoryAnimation = inv.getAnimation().isEnabled();
+                vcfg.customInventoryOpacity = Math.max(0.15f, Math.min(1.0f, inv.getOpacity().getFloatValue()));
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -287,6 +316,32 @@ public final class ModuleManager {
                 if (vcfg.crosshairType >= 0 && vcfg.crosshairType < styles.length) {
                     crosshair.getStyle().setValue(styles[vcfg.crosshairType]);
                 }
+            }
+
+            CustomHotbarModule hotbar = getModule(CustomHotbarModule.class);
+            if (hotbar != null) {
+                if (hotbar.isEnabled() != vcfg.customHotbar) hotbar.setEnabled(vcfg.customHotbar);
+                String[] hbStyles = {"Рамка", "Полоска", "Заливка"};
+                if (vcfg.customHotbarStyle >= 0 && vcfg.customHotbarStyle < hbStyles.length) {
+                    hotbar.getHighlightStyle().setValue(hbStyles[vcfg.customHotbarStyle]);
+                }
+                hotbar.getAnimSpeed().setValue((double) Math.max(0.0f, Math.min(25.0f, vcfg.customHotbarAnimSpeed)));
+                hotbar.getSlotGap().setValue((double) Math.max(0, Math.min(4, vcfg.customHotbarGap)));
+                hotbar.getBottomOffset().setValue((double) Math.max(0, Math.min(20, vcfg.customHotbarBottomOffset)));
+                hotbar.getBgOpacity().setValue((double) Math.max(0.10f, Math.min(1.0f, vcfg.customHotbarOpacity)));
+                hotbar.getSlotNumbers().setValue(vcfg.customHotbarNumbers);
+                hotbar.getStatusBars().setValue(vcfg.customHotbarStatusBars);
+                hotbar.getStatusLayout().setValue(vcfg.customHotbarStatusLayout == 1 ? "По бокам" : "Сверху");
+            }
+
+            CustomInventoryModule inv = getModule(CustomInventoryModule.class);
+            if (inv != null) {
+                if (inv.isEnabled() != vcfg.customInventory) inv.setEnabled(vcfg.customInventory);
+                inv.getInventory().setValue(vcfg.customInventoryScreen);
+                inv.getContainers().setValue(vcfg.customInventoryContainers);
+                inv.getTooltips().setValue(vcfg.customInventoryTooltips);
+                inv.getAnimation().setValue(vcfg.customInventoryAnimation);
+                inv.getOpacity().setValue((double) Math.max(0.15f, Math.min(1.0f, vcfg.customInventoryOpacity)));
             }
         } catch (Throwable ignored) {}
     }

@@ -73,6 +73,23 @@ public class VisualConfig {
     public float keystrokesY = -1.0f;
     public float keystrokesScale = 1.0f;
 
+    public boolean customHotbar = false;
+    public int customHotbarStyle = 0; // 0: Рамка, 1: Полоска, 2: Заливка
+    public float customHotbarAnimSpeed = 18.0f;
+    public int customHotbarGap = 2;
+    public int customHotbarBottomOffset = 6;
+    public float customHotbarOpacity = 0.72f;
+    public boolean customHotbarNumbers = true;
+    public boolean customHotbarStatusBars = true;
+    public int customHotbarStatusLayout = 0; // 0: Сверху, 1: По бокам
+
+    public boolean customInventory = false;
+    public boolean customInventoryScreen = true;
+    public boolean customInventoryContainers = true;
+    public boolean customInventoryTooltips = true;
+    public boolean customInventoryAnimation = true;
+    public float customInventoryOpacity = 0.85f;
+
     // --- 2. PvP & Бой ---
     public boolean noHurtCam = true;
     public boolean hitMarkerEnabled = true;
@@ -201,6 +218,13 @@ public class VisualConfig {
         if (potionHudScale <= 0.1f || Float.isNaN(potionHudScale)) potionHudScale = 1.0f;
         if (armorHudScale <= 0.1f || Float.isNaN(armorHudScale)) armorHudScale = 1.0f;
         if (keystrokesScale <= 0.1f || Float.isNaN(keystrokesScale)) keystrokesScale = 1.0f;
+        if (customHotbarStyle < 0 || customHotbarStyle > 2) customHotbarStyle = 0;
+        if (customHotbarAnimSpeed < 0.0f || customHotbarAnimSpeed > 25.0f || Float.isNaN(customHotbarAnimSpeed)) customHotbarAnimSpeed = 18.0f;
+        if (customHotbarGap < 0 || customHotbarGap > 4) customHotbarGap = 2;
+        if (customHotbarBottomOffset < 0 || customHotbarBottomOffset > 20) customHotbarBottomOffset = 6;
+        if (customHotbarOpacity < 0.10f || customHotbarOpacity > 1.0f || Float.isNaN(customHotbarOpacity)) customHotbarOpacity = 0.72f;
+        if (customHotbarStatusLayout < 0 || customHotbarStatusLayout > 1) customHotbarStatusLayout = 0;
+        if (customInventoryOpacity < 0.15f || customInventoryOpacity > 1.0f || Float.isNaN(customInventoryOpacity)) customInventoryOpacity = 0.85f;
     }
 
     public static VisualConfig getCurrentOrNull() {

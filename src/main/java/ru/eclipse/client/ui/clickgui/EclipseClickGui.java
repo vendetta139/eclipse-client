@@ -6,63 +6,78 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 import ru.eclipse.client.module.Category;
 import ru.eclipse.client.module.Module;
 import ru.eclipse.client.module.ModuleManager;
+import ru.eclipse.client.module.impl.CustomHotbarModule;
+import ru.eclipse.client.module.impl.HitMarkerModule;
+import ru.eclipse.client.module.impl.TimeChangerModule;
 import ru.eclipse.client.module.setting.*;
+import ru.example.donorprefix.ClientPrefixConfig;
+import ru.example.donorprefix.PrefixMenuScreen;
 import ru.example.donorprefix.gui.AnimationUtil;
-import ru.example.donorprefix.gui.EclipseColors;
+import ru.example.donorprefix.gui.ClickGuiUiHelper;
 import ru.example.donorprefix.gui.EclipseTheme;
 import ru.example.donorprefix.gui.HudEditorScreen;
 import ru.example.donorprefix.gui.RenderUtils;
 import ru.example.donorprefix.gui.UpdateNoticeOverlay;
-import ru.example.donorprefix.PrefixMenuScreen;
-import ru.example.donorprefix.ClientPrefixConfig;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * ✦ EclipseClickGui — Флагманский интерфейс управления клиентом ECLIPSE CLIENT 1.21.11.
- * Выполнен в фирменном стиле Dark Minimalism: глубокий обсидиан #0B0B10, золотистый янтарь #F5A65B
- * и сумрачный индиго #6D28D9.
+ * EclipseClickGui — компактный интерфейс управления модулями ECLIPSE CLIENT 1.21.11.
+ * Формат: один модуль = одна складная карточка (аккордеон) с 2-колоночной сеткой поднастроек.
  */
 public class EclipseClickGui extends Screen {
 
-    private static final Text HEADER_TITLE = Text.literal("§lECLIPSE§r §7CLIENT");
+    private static final String HEADER_TITLE = "ECLIPSE";
+    private static final String HEADER_TITLE_SUFFIX = " CLIENT";
     private static final String HEADER_SUB_PREFIX = "| 1.21.11 ";
     private static final String HEADER_SUB_AUTHOR = "by alone.vendetta";
-    private static final Text HUD_BTN_TEXT = Text.literal("❖ HUD РЕДАКТОР");
-    private static final Text PFX_BTN_TEXT = Text.literal("✦ ПРЕФИКСЫ");
+    private static final Text HUD_BTN_TEXT = Text.literal("HUD РЕДАКТОР");
+    private static final Text PFX_BTN_TEXT = Text.literal("ПРЕФИКСЫ");
+
+    private static final int HEADER_H = 36;
+    private static final int CARD_GAP = 6;
+    private static final int INNER_PAD_X = 12;
+    private static final int INNER_PAD_TOP = 8;
+    private static final int INNER_PAD_BOTTOM = 8;
+    private static final int COL_GAP = 12;
+    private static final int CELL_H = 26;
+    private static final int ROW_GAP = 2;
+    private static final int MODE_ROW_H = 22;
+    private static final int[] COLOR_PALETTE = {0xFFF4F4F5, 0xFFD4D4D8, 0xFFA1A1AA, 0xFF71717A, 0xFF24242A, 0xFF09090B};
 
     private int guiX = 100;
     private int guiY = 60;
-    private int guiW = 560;
-    private int guiH = 360;
+    private int guiW = 580;
+    private int guiH = 380;
 
     private boolean draggingWindow = false;
     private int dragOffsetX = 0;
     private int dragOffsetY = 0;
 
     private Category selectedCategory = Category.COMBAT_PVP;
-    private String searchQuery = "";
-    private Module expandedModule = null;
     private Module listeningKeybindModule = null;
+    private int scrollOffset = 0;
+    private int maxScroll = 0;
 
     private NumberSetting draggingSlider = null;
+    private int draggingSliderX = 0;
+    private int draggingSliderW = 100;
     private boolean sliderDirty = false;
-    private int sliderModuleY = 0;
-    private NumberSetting cachedSliderSetting = null;
-    private double cachedSliderValue = Double.NaN;
-    private Text cachedSliderText = Text.empty();
 
     private float openProgress = 0.0f;
-    private long lastRenderTime = 0;
+    private long lastRenderTime = 0L;
 
-    // Плавные анимации состояний
+    // По умолчанию все модули свёрнуты
+    private final Map<Module, Boolean> expandedModules = new HashMap<>();
     private final Map<Module, Float> moduleToggleAnims = new HashMap<>();
+    private final Map<Module, Float> moduleExpandAnims = new HashMap<>();
     private final UpdateNoticeOverlay updateOverlay = new UpdateNoticeOverlay();
 
     public EclipseClickGui() {
@@ -74,8 +89,8 @@ public class EclipseClickGui extends Screen {
         this.openProgress = 0.0f;
         this.lastRenderTime = System.currentTimeMillis();
 
-        this.guiW = Math.min(580, this.width - 40);
-        this.guiH = Math.min(380, this.height - 40);
+        this.guiW = Math.min(600, this.width - 36);
+        this.guiH = Math.min(390, this.height - 36);
         this.guiX = (this.width - this.guiW) / 2;
         this.guiY = (this.height - this.guiH) / 2;
     }
@@ -94,14 +109,10 @@ public class EclipseClickGui extends Screen {
         openProgress = AnimationUtil.deltaLerp(openProgress, 1.0f, 16.0f, deltaSec);
         float alpha = AnimationUtil.easeOutCubic(openProgress);
 
-        // Затемнение игрового мира
-        int bgDarkness = (int) (alpha * 160.0f);
+        int bgDarkness = (int) (alpha * 150.0f);
         context.fill(0, 0, this.width, this.height, (bgDarkness << 24) | 0x050508);
 
-        // Обработка непрерывного перетаскивания окна и слайдеров мыши
         handleMouseDragging(mouseX, mouseY);
-
-        // Отрисовка главного окна
         renderGuiWindow(context, mouseX, mouseY, alpha, deltaSec);
 
         super.render(context, mouseX, mouseY, delta);
@@ -131,6 +142,19 @@ public class EclipseClickGui extends Screen {
         if (draggingWindow) {
             guiX = Math.max(10, Math.min(this.width - guiW - 10, mouseX - dragOffsetX));
             guiY = Math.max(10, Math.min(this.height - guiH - 10, mouseY - dragOffsetY));
+        } else if (draggingSlider != null && draggingSliderW > 0) {
+            applySliderMouse(draggingSlider, mouseX, draggingSliderX, draggingSliderW);
+        }
+    }
+
+    private void applySliderMouse(NumberSetting ns, double mouseX, int trackX, int trackW) {
+        double pct = MathHelper.clamp((mouseX - trackX) / (double) trackW, 0.0, 1.0);
+        double raw = ns.getMin() + pct * (ns.getMax() - ns.getMin());
+        double oldVal = ns.getValue();
+        ns.setValue(raw);
+        if (Math.abs(ns.getValue() - oldVal) > 1e-6) {
+            sliderDirty = true;
+            ModuleManager.getInstance().syncModulesToConfigs();
         }
     }
 
@@ -138,237 +162,356 @@ public class EclipseClickGui extends Screen {
         TextRenderer tr = this.textRenderer;
         if (tr == null) return;
 
-        // Фон главного окна ClickGUI (плоский тёмный #09090B с тонкой 1px рамкой #24242A)
-        RenderUtils.drawFlatCard(context, guiX, guiY, guiW, guiH, EclipseColors.BG_WINDOW_TRANSLUCENT, EclipseColors.BORDER);
+        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
 
-        // ══════════════════════════════════════════════════════════════════════
-        // ШАПКА ОКНА (Title Bar)
-        // ══════════════════════════════════════════════════════════════════════
-        int headerH = 38;
-        context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, guiY + headerH, EclipseColors.BG_CARD);
-        context.fill(guiX + 1, guiY + headerH - 1, guiX + guiW - 1, guiY + headerH, EclipseColors.BORDER);
+        // Главный корпус окна
+        RenderUtils.drawFlatCard(context, guiX, guiY, guiW, guiH, p.windowBg, p.border);
 
-        // Иконка и логотип ECLIPSE
+        // Шапка окна
+        int headerBarH = 38;
+        context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, guiY + headerBarH, p.headerBarBg);
+        context.fill(guiX + 1, guiY + headerBarH - 1, guiX + guiW - 1, guiY + headerBarH, p.border);
+
         EclipseTheme.drawEclipseBadge(context, guiX + 12, guiY + 11, 16, alpha);
-        RenderUtils.drawTextWithShadow(context, tr, HEADER_TITLE, guiX + 34, guiY + 15, EclipseColors.TEXT_PRIMARY);
+        ClickGuiUiHelper.drawText(context, tr, HEADER_TITLE, guiX + 34, guiY + 15, p.textPrimary);
+        int titleX2 = guiX + 34 + tr.getWidth(HEADER_TITLE);
+        ClickGuiUiHelper.drawText(context, tr, HEADER_TITLE_SUFFIX, titleX2, guiY + 15, p.textSecondary);
 
-        // Кнопка HUD редактора
-        int hudBtnW = 86;
+        int hudBtnW = 84;
         int hudBtnH = 20;
         int hudBtnX = guiX + guiW - hudBtnW - 10;
         int hudBtnY = guiY + 9;
         boolean hoverHud = mouseX >= hudBtnX && mouseX <= hudBtnX + hudBtnW && mouseY >= hudBtnY && mouseY <= hudBtnY + hudBtnH;
-        int hudBg = hoverHud ? EclipseColors.ACCENT_WHITE : EclipseColors.BG_CARD;
-        int hudBorder = hoverHud ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
-        int hudText = hoverHud ? EclipseColors.TEXT_ON_ACCENT : EclipseColors.TEXT_PRIMARY;
-        RenderUtils.drawFlatCard(context, hudBtnX, hudBtnY, hudBtnW, hudBtnH, hudBg, hudBorder);
-        RenderUtils.drawCenteredTextWithShadow(context, tr, HUD_BTN_TEXT, hudBtnX + hudBtnW / 2, hudBtnY + 6, hudText);
+        RenderUtils.drawFlatCard(context, hudBtnX, hudBtnY, hudBtnW, hudBtnH,
+                hoverHud ? p.accentBg : p.cardHeaderBg, hoverHud ? p.borderActive : p.border);
+        ClickGuiUiHelper.drawCenteredText(context, tr, HUD_BTN_TEXT, hudBtnX + hudBtnW / 2, hudBtnY + 6,
+                hoverHud ? p.textOnAccent : p.textPrimary);
 
-        // Кнопка меню префиксов
-        int pfxBtnW = 76;
+        int pfxBtnW = 72;
         int pfxBtnX = hudBtnX - pfxBtnW - 6;
         boolean hoverPfx = mouseX >= pfxBtnX && mouseX <= pfxBtnX + pfxBtnW && mouseY >= hudBtnY && mouseY <= hudBtnY + hudBtnH;
-        int pfxBg = hoverPfx ? EclipseColors.ACCENT_WHITE : EclipseColors.BG_CARD;
-        int pfxBorder = hoverPfx ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
-        int pfxText = hoverPfx ? EclipseColors.TEXT_ON_ACCENT : EclipseColors.TEXT_PRIMARY;
-        RenderUtils.drawFlatCard(context, pfxBtnX, hudBtnY, pfxBtnW, hudBtnH, pfxBg, pfxBorder);
-        RenderUtils.drawCenteredTextWithShadow(context, tr, PFX_BTN_TEXT, pfxBtnX + pfxBtnW / 2, hudBtnY + 6, pfxText);
+        RenderUtils.drawFlatCard(context, pfxBtnX, hudBtnY, pfxBtnW, hudBtnH,
+                hoverPfx ? p.accentBg : p.cardHeaderBg, hoverPfx ? p.borderActive : p.border);
+        ClickGuiUiHelper.drawCenteredText(context, tr, PFX_BTN_TEXT, pfxBtnX + pfxBtnW / 2, hudBtnY + 6,
+                hoverPfx ? p.textOnAccent : p.textPrimary);
 
-        // Бейдж обновления в шапке (если есть новая версия)
         int badgeW = updateOverlay.getBadgeWidth(tr);
         int badgeX = pfxBtnX - badgeW - 6;
-        if (badgeW == 0 || badgeX >= guiX + 255) {
-            RenderUtils.drawTextWithShadow(context, tr, HEADER_SUB_PREFIX, guiX + 126, guiY + 15, EclipseColors.TEXT_SECONDARY);
-            int authorX = guiX + 126 + tr.getWidth(HEADER_SUB_PREFIX);
-            RenderUtils.drawMonochromeShimmer(context, tr, HEADER_SUB_AUTHOR, authorX, guiY + 15, alpha);
+        int subX = titleX2 + tr.getWidth(HEADER_TITLE_SUFFIX) + 6;
+        if (badgeW == 0 || badgeX >= subX + 125) {
+            ClickGuiUiHelper.drawText(context, tr, HEADER_SUB_PREFIX, subX, guiY + 15, p.textSecondary);
+            int authorX = subX + tr.getWidth(HEADER_SUB_PREFIX);
+            if (p.darkTheme) {
+                RenderUtils.drawMonochromeShimmer(context, tr, HEADER_SUB_AUTHOR, authorX, guiY + 15, alpha);
+            } else {
+                ClickGuiUiHelper.drawText(context, tr, HEADER_SUB_AUTHOR, authorX, guiY + 15, p.textSecondary);
+            }
         }
         if (badgeW > 0) {
             updateOverlay.renderBadge(context, tr, badgeX, hudBtnY, badgeW, hudBtnH, mouseX, mouseY);
         }
 
-        // ══════════════════════════════════════════════════════════════════════
-        // ЛЕВАЯ ПАНЕЛЬ КАТЕГОРИЙ (Sidebar)
-        // ══════════════════════════════════════════════════════════════════════
-        int sidebarW = 140;
-        int contentY = guiY + headerH;
-
-        context.fill(guiX + 1, contentY, guiX + sidebarW, guiY + guiH - 1, EclipseColors.BG_WINDOW);
-        context.fill(guiX + sidebarW - 1, contentY, guiX + sidebarW, guiY + guiH - 1, EclipseColors.BORDER);
+        // Левый сайдбар категорий
+        int sidebarW = 136;
+        int contentY = guiY + headerBarH;
+        context.fill(guiX + 1, contentY, guiX + sidebarW, guiY + guiH - 1, p.sidebarBg);
+        context.fill(guiX + sidebarW - 1, contentY, guiX + sidebarW, guiY + guiH - 1, p.border);
 
         int catY = contentY + 10;
-        int catH = 28;
+        int catH = 26;
         for (Category cat : Category.values()) {
             boolean isSelected = cat == selectedCategory;
             boolean hovered = mouseX >= guiX + 8 && mouseX <= guiX + sidebarW - 8 && mouseY >= catY && mouseY <= catY + catH;
 
-            int itemBg = isSelected ? EclipseColors.BG_SIDEBAR_ACTIVE : (hovered ? EclipseColors.BG_HOVER : 0x00000000);
-            if ((itemBg & 0xFF000000) != 0) {
-                context.fill(guiX + 8, catY, guiX + sidebarW - 8, catY + catH, itemBg);
-            }
-
             if (isSelected) {
-                context.fill(guiX + 8, catY + 4, guiX + 10, catY + catH - 4, EclipseColors.ACCENT_WHITE);
+                context.fill(guiX + 8, catY, guiX + sidebarW - 8, catY + catH, p.cardHeaderBg);
+                context.fill(guiX + 8, catY + 4, guiX + 10, catY + catH - 4, p.accentBg);
+            } else if (hovered) {
+                context.fill(guiX + 8, catY, guiX + sidebarW - 8, catY + catH, p.cardHeaderHoverBg);
             }
 
-            int textColor = (isSelected || hovered) ? EclipseColors.TEXT_PRIMARY : EclipseColors.TEXT_SECONDARY;
+            int textColor = (isSelected || hovered) ? p.textPrimary : p.textSecondary;
             String title = cat.getIcon() + "  " + cat.getDisplayName();
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(title), guiX + 18, catY + 10, textColor);
-
+            ClickGuiUiHelper.drawText(context, tr, title, guiX + 16, catY + 9, textColor);
             catY += catH + 4;
         }
 
-        // ══════════════════════════════════════════════════════════════════════
-        // ОСНОВНАЯ ОБЛАСТЬ МОДУЛЕЙ (Content Area)
-        // ══════════════════════════════════════════════════════════════════════
-        int areaX = guiX + sidebarW + 12;
+        // Область карточек модулей
+        int areaX = guiX + sidebarW + 10;
         int areaY = contentY + 10;
-        int areaW = guiW - sidebarW - 24;
+        int areaW = guiW - sidebarW - 22;
+        int areaBottom = guiY + guiH - 10;
+        int viewportH = areaBottom - areaY;
 
         List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
 
-        int curY = areaY;
+        // Обновляем анимации и считаем общую высоту с динамическим клампом scrollOffset
+        int totalHeight = 0;
         for (Module m : moduleList) {
-            float anim = moduleToggleAnims.getOrDefault(m, m.isEnabled() ? 1.0f : 0.0f);
-            anim = AnimationUtil.deltaLerp(anim, m.isEnabled() ? 1.0f : 0.0f, 16.0f, deltaSec);
-            moduleToggleAnims.put(m, anim);
+            boolean exp = Boolean.TRUE.equals(expandedModules.get(m)) && hasVisibleSettings(m);
+            float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
+            expAnim = AnimationUtil.deltaLerp(expAnim, exp ? 1.0f : 0.0f, 16.0f, deltaSec);
+            if (Math.abs(expAnim - (exp ? 1.0f : 0.0f)) < 0.005f) expAnim = exp ? 1.0f : 0.0f;
+            moduleExpandAnims.put(m, expAnim);
 
-            boolean isExpanded = m == expandedModule;
-            int cardH = 36;
+            float togAnim = moduleToggleAnims.getOrDefault(m, m.isEnabled() ? 1.0f : 0.0f);
+            togAnim = AnimationUtil.deltaLerp(togAnim, m.isEnabled() ? 1.0f : 0.0f, 16.0f, deltaSec);
+            moduleToggleAnims.put(m, togAnim);
 
-            boolean cardHover = mouseX >= areaX && mouseX <= areaX + areaW && mouseY >= curY && mouseY <= curY + cardH;
-            int cardBg = cardHover ? EclipseColors.BG_HOVER : EclipseColors.BG_CARD;
-            int cardBorder = (m.isEnabled() || cardHover) ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
+            int bodyTargetH = exp || expAnim > 0.01f ? computeBodyHeight(m, areaW) : 0;
+            int bodyH = Math.round(bodyTargetH * expAnim);
+            totalHeight += HEADER_H + bodyH + CARD_GAP;
+        }
+        if (totalHeight > 0) totalHeight -= CARD_GAP;
+        maxScroll = Math.max(0, totalHeight - viewportH);
+        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
 
-            // Плоская карточка модуля с чёткой 1px рамкой
-            RenderUtils.drawFlatCard(context, areaX, curY, areaW, cardH, cardBg, cardBorder);
+        context.enableScissor(areaX - 1, areaY, areaX + areaW + 6, areaBottom);
+        int curY = areaY - scrollOffset;
 
-            // Название и описание модуля
-            int nameCol = m.isEnabled() ? EclipseColors.TEXT_PRIMARY : EclipseColors.TEXT_VERSION;
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(m.getName()), areaX + 10, curY + 8, nameCol);
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(m.getDescription()), areaX + 10, curY + 21, EclipseColors.TEXT_SECONDARY);
+        for (Module m : moduleList) {
+            float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
+            float togAnim = moduleToggleAnims.getOrDefault(m, m.isEnabled() ? 1.0f : 0.0f);
+            boolean hasSettings = hasVisibleSettings(m);
+            boolean isExpanded = Boolean.TRUE.equals(expandedModules.get(m)) && hasSettings;
 
-            // Кнопка бинда клавиши
-            int bindW = 42;
-            int bindH = 18;
-            int bindX = areaX + areaW - 88;
-            int bindY = curY + 9;
-            boolean isListening = m == listeningKeybindModule;
-            String bindName = isListening ? "..." : (m.getKeybind() > 0 ? GLFW.glfwGetKeyName(m.getKeybind(), 0) : "NONE");
-            if (bindName == null || bindName.isEmpty()) bindName = "K" + m.getKeybind();
-            if (m.getKeybind() == 0) bindName = "-";
+            int bodyTargetH = (hasSettings && (isExpanded || expAnim > 0.01f)) ? computeBodyHeight(m, areaW) : 0;
+            int bodyH = Math.round(bodyTargetH * expAnim);
+            int totalCardH = HEADER_H + bodyH;
 
-            int bindBg = isListening ? EclipseColors.ACCENT_WHITE : EclipseColors.BG_WINDOW;
-            int bindBorder = isListening ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
-            int bindText = isListening ? EclipseColors.TEXT_ON_ACCENT : EclipseColors.TEXT_SECONDARY;
-            RenderUtils.drawFlatCard(context, bindX, bindY, bindW, bindH, bindBg, bindBorder);
-            RenderUtils.drawCenteredTextWithShadow(context, tr, Text.literal(bindName), bindX + bindW / 2, bindY + 5, bindText);
+            if (curY + totalCardH >= areaY && curY <= areaBottom) {
+                renderModuleAccordion(context, tr, p, m, areaX, curY, areaW, bodyH, bodyTargetH,
+                        hasSettings, isExpanded, expAnim, togAnim, areaY, areaBottom, mouseX, mouseY);
+            }
 
-            // Монохромный тумблер
-            int toggleW = 30;
-            int toggleH = 16;
-            int toggleX = areaX + areaW - 38;
-            int toggleY = curY + 10;
+            curY += totalCardH + CARD_GAP;
+        }
+        context.disableScissor();
 
-            int toggleBg = AnimationUtil.lerpColor(EclipseColors.TRACK_BG, EclipseColors.ACCENT_WHITE, anim);
-            int toggleBorder = AnimationUtil.lerpColor(EclipseColors.BORDER, EclipseColors.BORDER_ACTIVE, anim);
-            RenderUtils.drawFlatCard(context, toggleX, toggleY, toggleW, toggleH, toggleBg, toggleBorder);
+        // Тонкий скроллбар справа при переполнении
+        if (maxScroll > 0 && totalHeight > 0) {
+            int barX = areaX + areaW + 3;
+            context.fill(barX, areaY, barX + 3, areaBottom, p.trackBg);
+            int thumbH = Math.max(20, Math.round((float) viewportH / (float) totalHeight * viewportH));
+            int thumbY = areaY + Math.round(((float) scrollOffset / (float) maxScroll) * (viewportH - thumbH));
+            context.fill(barX, thumbY, barX + 3, thumbY + thumbH, p.textSecondary);
+        }
+    }
 
-            int knobSize = 12;
-            int knobX = (int) (toggleX + 2 + anim * (toggleW - knobSize - 4));
-            int knobCol = AnimationUtil.lerpColor(EclipseColors.TEXT_SECONDARY, EclipseColors.TEXT_ON_ACCENT, anim);
-            context.fill(knobX, toggleY + 2, knobX + knobSize, toggleY + 2 + knobSize, knobCol);
+    private void renderModuleAccordion(
+            DrawContext context, TextRenderer tr, ClickGuiUiHelper.Palette p, Module m,
+            int cardX, int cardY, int cardW, int bodyH, int bodyTargetH,
+            boolean hasSettings, boolean isExpanded, float expAnim, float togAnim,
+            int clipTop, int clipBottom, int mouseX, int mouseY
+    ) {
+        int totalH = HEADER_H + bodyH;
+        boolean headerHover = mouseY >= clipTop && mouseY <= clipBottom
+                && mouseX >= cardX && mouseX <= cardX + cardW
+                && mouseY >= cardY && mouseY < cardY + HEADER_H;
 
-            curY += cardH + 6;
+        int headerBg = headerHover ? p.cardHeaderHoverBg : p.cardHeaderBg;
+        int cardBorder = (m.isEnabled() || headerHover || isExpanded) ? p.borderActive : p.border;
 
-            // Если модуль раскрыт — рендерим его настройки
-            if (isExpanded && !m.getSettings().isEmpty()) {
-                int settingsPadding = 8;
-                int settingsH = m.getSettings().size() * 26 + settingsPadding;
-                RenderUtils.drawFlatCard(context, areaX + 10, curY, areaW - 20, settingsH, EclipseColors.BG_WINDOW, EclipseColors.BORDER);
+        // Шапка (верхний слой)
+        context.fill(cardX + 1, cardY + 1, cardX + cardW - 1, cardY + HEADER_H, headerBg);
 
-                int setY = curY + 6;
-                for (Setting<?> s : m.getSettings()) {
-                    renderSetting(context, tr, s, areaX + 20, setY, areaW - 40, mouseX, mouseY);
-                    setY += 26;
+        // Правый блок кнопок: стрелка раскрытия + бинд + главный тумблер
+        int toggleX = cardX + cardW - 38;
+        int toggleY = cardY + 10;
+        int bindW = 36;
+        int bindH = 17;
+        int bindX = toggleX - bindW - 6;
+        int bindY = cardY + 9;
+        int leftLimitX = hasSettings ? (bindX - 18) : (bindX - 6);
+        int textMaxW = Math.max(40, leftLimitX - (cardX + 10));
+
+        // Название и одна короткая строка описания
+        int nameCol = m.isEnabled() ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.45f);
+        ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, m.getName(), textMaxW),
+                cardX + 10, cardY + 7, nameCol);
+        ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, m.getDescription(), textMaxW),
+                cardX + 10, cardY + 20, p.textSecondary);
+
+        if (hasSettings) {
+            String arrow = isExpanded ? "▾" : "▸";
+            int arrowCol = (headerHover || isExpanded) ? p.textPrimary : p.textSecondary;
+            ClickGuiUiHelper.drawText(context, tr, arrow, bindX - 13, cardY + 14, arrowCol);
+        }
+
+        // Кнопка бинда
+        boolean isListening = (m == listeningKeybindModule);
+        String bindName = isListening ? "..." : (m.getKeybind() > 0 ? GLFW.glfwGetKeyName(m.getKeybind(), 0) : "-");
+        if (bindName == null || bindName.isEmpty()) bindName = m.getKeybind() > 0 ? "K" + m.getKeybind() : "-";
+        RenderUtils.drawFlatCard(context, bindX, bindY, bindW, bindH,
+                isListening ? p.accentBg : p.cardBodyBg,
+                isListening ? p.borderActive : p.border);
+        ClickGuiUiHelper.drawCenteredText(context, tr, bindName, bindX + bindW / 2, bindY + 5,
+                isListening ? p.textOnAccent : p.textSecondary);
+
+        // Главный тумблер
+        ClickGuiUiHelper.drawMainToggle(context, p, toggleX, toggleY, togAnim);
+
+        // Внутренняя область настроек (слой темнее шапки, отделён 1px линией)
+        if (bodyH > 2) {
+            int bodyTop = cardY + HEADER_H;
+            int bodyBottom = cardY + totalH - 1;
+            context.fill(cardX + 1, bodyTop - 1, cardX + cardW - 1, bodyTop, p.innerDivider);
+            context.fill(cardX + 1, bodyTop, cardX + cardW - 1, bodyBottom, p.cardBodyBg);
+
+            int scTop = Math.max(clipTop, bodyTop);
+            int scBot = Math.min(clipBottom, bodyBottom);
+            if (scBot > scTop) {
+                context.enableScissor(cardX + 1, scTop, cardX + cardW - 1, scBot);
+                renderAccordionSettings(context, tr, p, m, cardX, bodyTop, cardW, mouseX, mouseY);
+                context.disableScissor();
+            }
+        }
+
+        // Общая 1px рамка вокруг всей карточки (шапка + настройки)
+        RenderUtils.drawBorder(context, cardX, cardY, cardW, totalH, cardBorder);
+    }
+
+    private void renderAccordionSettings(
+            DrawContext context, TextRenderer tr, ClickGuiUiHelper.Palette p, Module m,
+            int cardX, int bodyTop, int cardW, int mouseX, int mouseY
+    ) {
+        int innerW = cardW - INNER_PAD_X * 2;
+        int colW = (innerW - COL_GAP) / 2;
+        int curY = bodyTop + INNER_PAD_TOP;
+        int col = 0;
+        boolean dimmed = !m.isEnabled();
+
+        List<Setting<?>> settings = m.getSettings();
+        for (int i = 0, len = settings.size(); i < len; i++) {
+            Setting<?> s = settings.get(i);
+            if (!isSettingVisible(m, s)) continue;
+
+            if (s instanceof ModeSetting ms) {
+                if (col != 0) {
+                    col = 0;
+                    curY += CELL_H + ROW_GAP;
                 }
-                curY += settingsH + 6;
+                int rowX = cardX + INNER_PAD_X;
+                ClickGuiUiHelper.drawSegmentedBar(context, tr, p, rowX, curY + 2, innerW,
+                        ms.getName(), ms.getModesArray(), ms.getSelectedIndex(), dimmed, mouseX, mouseY);
+                curY += MODE_ROW_H + 4;
+            } else {
+                int cellX = cardX + INNER_PAD_X + col * (colW + COL_GAP);
+                boolean cellHover = mouseX >= cellX && mouseX <= cellX + colW && mouseY >= curY && mouseY <= curY + CELL_H;
+                renderSettingCell(context, tr, p, s, cellX, curY, colW, dimmed, cellHover);
+
+                col++;
+                if (col >= 2) {
+                    col = 0;
+                    curY += CELL_H + ROW_GAP;
+                }
             }
         }
     }
 
-    private void renderSetting(DrawContext context, TextRenderer tr, Setting<?> s, int x, int y, int w, int mouseX, int mouseY) {
-        if (s instanceof BooleanSetting bs) {
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(bs.getName()), x, y + 4, EclipseColors.TEXT_PRIMARY);
-            int toggleW = 24;
-            int toggleH = 13;
-            int toggleX = x + w - toggleW;
-            boolean on = bs.isEnabled();
-            int toggleBg = on ? EclipseColors.ACCENT_WHITE : EclipseColors.TRACK_BG;
-            int toggleBorder = on ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
-            RenderUtils.drawFlatCard(context, toggleX, y + 2, toggleW, toggleH, toggleBg, toggleBorder);
-            int knobX = on ? toggleX + toggleW - 11 : toggleX + 2;
-            int knobCol = on ? EclipseColors.TEXT_ON_ACCENT : EclipseColors.TEXT_SECONDARY;
-            context.fill(knobX, y + 4, knobX + 9, y + 13, knobCol);
-        } else if (s instanceof NumberSetting ns) {
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(ns.getName()), x, y + 4, EclipseColors.TEXT_PRIMARY);
+    private void renderSettingCell(
+            DrawContext context, TextRenderer tr, ClickGuiUiHelper.Palette p, Setting<?> s,
+            int x, int y, int w, boolean dimmed, boolean hovered
+    ) {
+        if (s instanceof NumberSetting ns) {
+            float pct = ns.getMax() > ns.getMin()
+                    ? (float) ((ns.getValue() - ns.getMin()) / (ns.getMax() - ns.getMin()))
+                    : 0.0f;
+            Text valText = ClickGuiUiHelper.getCachedFormattedValue(ns);
+            String label = ClickGuiUiHelper.trimToWidth(tr, ns.getName(), w - tr.getWidth(valText) - 6);
+            ClickGuiUiHelper.drawCompactSliderCell(context, tr, p, x, y, w, label, valText, pct, dimmed, hovered);
+        } else if (s instanceof BooleanSetting bs) {
+            int labelCol = dimmed ? p.textMuted : (hovered ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+            String label = ClickGuiUiHelper.trimToWidth(tr, bs.getName(), w - 28);
+            ClickGuiUiHelper.drawText(context, tr, label, x, y + 8, labelCol);
+            ClickGuiUiHelper.drawMiniToggle(context, p, x + w - 22, y + 6, bs.isEnabled(), dimmed);
+        } else if (s instanceof ColorSetting cs) {
+            int labelCol = dimmed ? p.textMuted : (hovered ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+            ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, cs.getName(), w - 24), x, y + 8, labelCol);
+            int swatchCol = dimmed ? ClickGuiUiHelper.lerpBetween(p.cardBodyBg, cs.getColor() | 0xFF000000, 0.5f) : (cs.getColor() | 0xFF000000);
+            RenderUtils.drawFlatCard(context, x + w - 18, y + 6, 18, 12, swatchCol, dimmed ? p.border : p.borderActive);
+        }
+    }
 
-            int sliderW = 100;
-            int sliderH = 6;
-            int sliderX = x + w - sliderW - 35;
-            int sliderY = y + 7;
+    private int computeBodyHeight(Module m, int cardW) {
+        int curY = INNER_PAD_TOP;
+        int col = 0;
+        List<Setting<?>> settings = m.getSettings();
+        boolean any = false;
 
-            // Ползунок
-            double pct = (ns.getValue() - ns.getMin()) / (ns.getMax() - ns.getMin());
-            pct = Math.max(0.0, Math.min(1.0, pct));
+        for (int i = 0, len = settings.size(); i < len; i++) {
+            Setting<?> s = settings.get(i);
+            if (!isSettingVisible(m, s)) continue;
+            any = true;
 
-            // Проверка перетаскивания слайдера мышью (без записи на диск на каждом пикселе)
-            if (this.client != null && this.client.getWindow() != null) {
-                long handle = this.client.getWindow().getHandle();
-                boolean mouseDown = GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-                if (mouseDown && mouseX >= sliderX - 4 && mouseX <= sliderX + sliderW + 4 && mouseY >= y && mouseY <= y + 20) {
-                    double newPct = (double) (mouseX - sliderX) / (double) sliderW;
-                    double newVal = ns.getMin() + newPct * (ns.getMax() - ns.getMin());
-                    if (Math.abs(newVal - ns.getValue()) > 1e-6) {
-                        ns.setValue(newVal);
-                        sliderDirty = true;
-                    }
+            if (s instanceof ModeSetting) {
+                if (col != 0) {
+                    col = 0;
+                    curY += CELL_H + ROW_GAP;
+                }
+                curY += MODE_ROW_H + 4;
+            } else {
+                col++;
+                if (col >= 2) {
+                    col = 0;
+                    curY += CELL_H + ROW_GAP;
                 }
             }
-
-            RenderUtils.drawFlatCard(context, sliderX, sliderY, sliderW, sliderH, EclipseColors.TRACK_BG, EclipseColors.BORDER);
-            int fillW = (int) (sliderW * pct);
-            if (fillW > 0) {
-                context.fill(sliderX, sliderY, sliderX + fillW, sliderY + sliderH, EclipseColors.ACCENT_WHITE);
-            }
-            context.fill(sliderX + fillW - 3, sliderY - 2, sliderX + fillW + 5, sliderY + sliderH + 2, EclipseColors.ACCENT_WHITE);
-            RenderUtils.drawBorder(context, sliderX + fillW - 3, sliderY - 2, 8, sliderH + 4, EclipseColors.BG_WINDOW);
-
-            double curVal = ns.getValue();
-            if (cachedSliderSetting != ns || Double.compare(cachedSliderValue, curVal) != 0) {
-                cachedSliderSetting = ns;
-                cachedSliderValue = curVal;
-                int scaled = (int) Math.round(curVal * 100.0);
-                int sign = scaled < 0 ? -1 : 1;
-                int abs = Math.abs(scaled);
-                cachedSliderText = Text.literal((sign < 0 ? "-" : "") + (abs / 100) + "."
-                        + ((abs % 100) < 10 ? "0" : "") + (abs % 100) + ns.getSuffix());
-            }
-            RenderUtils.drawTextWithShadow(context, tr, cachedSliderText, sliderX + sliderW + 6, y + 4, EclipseColors.TEXT_SECONDARY);
-        } else if (s instanceof ModeSetting ms) {
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(ms.getName()), x, y + 4, EclipseColors.TEXT_PRIMARY);
-
-            int tagW = tr.getWidth(ms.getValue()) + 14;
-            int tagH = 16;
-            int tagX = x + w - tagW;
-            RenderUtils.drawFlatCard(context, tagX, y + 2, tagW, tagH, EclipseColors.TRACK_BG, EclipseColors.BORDER);
-            RenderUtils.drawCenteredTextWithShadow(context, tr, Text.literal(ms.getValue()), tagX + tagW / 2, y + 6, EclipseColors.TEXT_PRIMARY);
-        } else if (s instanceof ColorSetting cs) {
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal(cs.getName()), x, y + 4, EclipseColors.TEXT_PRIMARY);
-            int boxSize = 14;
-            int boxX = x + w - boxSize;
-            int boxY = y + 3;
-            RenderUtils.drawFlatCard(context, boxX, boxY, boxSize, boxSize, cs.getColor(), EclipseColors.BORDER_ACTIVE);
         }
+        if (!any) return 0;
+        if (col != 0) {
+            curY += CELL_H + ROW_GAP;
+        }
+        return curY + INNER_PAD_BOTTOM;
+    }
+
+    private boolean hasVisibleSettings(Module m) {
+        List<Setting<?>> settings = m.getSettings();
+        for (int i = 0, len = settings.size(); i < len; i++) {
+            if (isSettingVisible(m, settings.get(i))) return true;
+        }
+        return false;
+    }
+
+    private boolean isSettingVisible(Module m, Setting<?> s) {
+        if (m instanceof CustomHotbarModule ch && s == ch.getStatusLayout()) {
+            return ch.getStatusBars().isEnabled();
+        }
+        if (m instanceof HitMarkerModule hm && s == hm.getSoundType()) {
+            return hm.getSound().isEnabled();
+        }
+        if (m instanceof TimeChangerModule && "Свое время".equals(s.getName())) {
+            for (Setting<?> other : m.getSettings()) {
+                if (other instanceof ModeSetting ms) {
+                    return ms.is("Custom");
+                }
+            }
+        }
+        return true;
+    }
+
+    private void toggleModuleExpanded(Module m) {
+        if (!hasVisibleSettings(m)) return;
+        boolean cur = Boolean.TRUE.equals(expandedModules.get(m));
+        expandedModules.put(m, !cur);
+        clampScrollImmediate();
+    }
+
+    private void clampScrollImmediate() {
+        int headerBarH = 38;
+        int sidebarW = 136;
+        int areaW = guiW - sidebarW - 22;
+        int viewportH = (guiY + guiH - 10) - (guiY + headerBarH + 10);
+        List<Module> list = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
+        int total = 0;
+        for (Module m : list) {
+            boolean exp = Boolean.TRUE.equals(expandedModules.get(m)) && hasVisibleSettings(m);
+            int bodyH = exp ? computeBodyHeight(m, areaW) : 0;
+            total += HEADER_H + bodyH + CARD_GAP;
+        }
+        if (total > 0) total -= CARD_GAP;
+        maxScroll = Math.max(0, total - viewportH);
+        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
     }
 
     @Override
@@ -377,15 +520,24 @@ public class EclipseClickGui extends Screen {
         double mouseX = click.x();
         double mouseY = click.y();
         int button = click.button();
+
         if (this.textRenderer != null && updateOverlay.handleModalClick(mouseX, mouseY, button, this.width, this.height, this.textRenderer)) {
             return true;
         }
+
+        int headerBarH = 38;
+        int sidebarW = 136;
+        int areaX = guiX + sidebarW + 10;
+        int areaY = guiY + headerBarH + 10;
+        int areaW = guiW - sidebarW - 22;
+        int areaBottom = guiY + guiH - 10;
+
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            int hudBtnW = 86;
+            int hudBtnW = 84;
             int hudBtnH = 20;
             int hudBtnX = guiX + guiW - hudBtnW - 10;
             int hudBtnY = guiY + 9;
-            int pfxBtnW = 76;
+            int pfxBtnW = 72;
             int pfxBtnX = hudBtnX - pfxBtnW - 6;
             int badgeW = updateOverlay.getBadgeWidth(this.textRenderer);
             if (badgeW > 0) {
@@ -395,15 +547,6 @@ public class EclipseClickGui extends Screen {
                 }
             }
 
-            // Клик по шапке для перемещения окна
-            if (mouseX >= guiX && mouseX <= guiX + guiW - 180 && mouseY >= guiY && mouseY <= guiY + 38) {
-                draggingWindow = true;
-                dragOffsetX = (int) (mouseX - guiX);
-                dragOffsetY = (int) (mouseY - guiY);
-                return true;
-            }
-
-            // Кнопка HUD редактора
             if (mouseX >= hudBtnX && mouseX <= hudBtnX + hudBtnW && mouseY >= hudBtnY && mouseY <= hudBtnY + hudBtnH) {
                 if (this.client != null) {
                     this.client.setScreen(new HudEditorScreen(this));
@@ -411,7 +554,6 @@ public class EclipseClickGui extends Screen {
                 return true;
             }
 
-            // Кнопка префиксов
             if (mouseX >= pfxBtnX && mouseX <= pfxBtnX + pfxBtnW && mouseY >= hudBtnY && mouseY <= hudBtnY + hudBtnH) {
                 if (this.client != null) {
                     this.client.setScreen(new PrefixMenuScreen(ClientPrefixConfig.loadOrCreate()));
@@ -419,118 +561,185 @@ public class EclipseClickGui extends Screen {
                 return true;
             }
 
-            // Клик по категориям слева
-            int sidebarW = 140;
-            int catY = guiY + 38 + 10;
-            int catH = 28;
+            if (mouseX >= guiX && mouseX <= guiX + guiW && mouseY >= guiY && mouseY <= guiY + headerBarH) {
+                draggingWindow = true;
+                dragOffsetX = (int) (mouseX - guiX);
+                dragOffsetY = (int) (mouseY - guiY);
+                return true;
+            }
+
+            // Категории слева
+            int catY = guiY + headerBarH + 10;
+            int catH = 26;
             for (Category cat : Category.values()) {
                 if (mouseX >= guiX + 8 && mouseX <= guiX + sidebarW - 8 && mouseY >= catY && mouseY <= catY + catH) {
                     selectedCategory = cat;
-                    expandedModule = null;
+                    scrollOffset = 0;
+                    clampScrollImmediate();
                     return true;
                 }
                 catY += catH + 4;
             }
 
-            // Клик по модулям
-            int areaX = guiX + sidebarW + 12;
-            int areaY = guiY + 38 + 10;
-            int areaW = guiW - sidebarW - 24;
+            // Карточки модулей и 2-колоночные поднастройки
+            if (mouseY >= areaY && mouseY <= areaBottom && mouseX >= areaX && mouseX <= areaX + areaW) {
+                List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
+                int curY = areaY - scrollOffset;
 
-            List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
-            int curY = areaY;
+                for (Module m : moduleList) {
+                    float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
+                    boolean hasSettings = hasVisibleSettings(m);
+                    boolean isExpanded = Boolean.TRUE.equals(expandedModules.get(m)) && hasSettings;
+                    int bodyTargetH = (hasSettings && (isExpanded || expAnim > 0.01f)) ? computeBodyHeight(m, areaW) : 0;
+                    int bodyH = Math.round(bodyTargetH * expAnim);
+                    int totalCardH = HEADER_H + bodyH;
 
-            for (Module m : moduleList) {
-                int cardH = 36;
-
-                // Клик по бинду
-                int bindW = 42;
-                int bindH = 18;
-                int bindX = areaX + areaW - 88;
-                int bindY = curY + 9;
-                if (mouseX >= bindX && mouseX <= bindX + bindW && mouseY >= bindY && mouseY <= bindY + bindH) {
-                    listeningKeybindModule = (listeningKeybindModule == m) ? null : m;
-                    return true;
-                }
-
-                // Клик по переключателю модуля
-                int toggleW = 30;
-                int toggleH = 16;
-                int toggleX = areaX + areaW - 38;
-                int toggleY = curY + 10;
-                if (mouseX >= toggleX && mouseX <= toggleX + toggleW && mouseY >= toggleY && mouseY <= toggleY + toggleH) {
-                    m.toggle();
-                    ModuleManager.getInstance().saveConfig();
-                    return true;
-                }
-
-                // Клик по карточке модуля (раскрытие настроек)
-                if (mouseX >= areaX && mouseX <= areaX + areaW && mouseY >= curY && mouseY <= curY + cardH) {
-                    expandedModule = (expandedModule == m) ? null : m;
-                    return true;
-                }
-
-                curY += cardH + 6;
-
-                if (m == expandedModule && !m.getSettings().isEmpty()) {
-                    int setY = curY + 6;
-                    for (Setting<?> s : m.getSettings()) {
-                        if (s instanceof BooleanSetting bs) {
-                            if (mouseX >= areaX + 20 && mouseX <= areaX + areaW - 20 && mouseY >= setY && mouseY <= setY + 20) {
-                                bs.toggle();
-                                ModuleManager.getInstance().saveConfig();
-                                return true;
-                            }
-                        } else if (s instanceof ModeSetting ms) {
-                            if (mouseX >= areaX + 20 && mouseX <= areaX + areaW - 20 && mouseY >= setY && mouseY <= setY + 20) {
-                                ms.cycle();
-                                ModuleManager.getInstance().saveConfig();
-                                return true;
-                            }
-                        } else if (s instanceof ColorSetting cs) {
-                            if (mouseX >= areaX + 20 && mouseX <= areaX + areaW - 20 && mouseY >= setY && mouseY <= setY + 20) {
-                                int[] palette = {0xFFF4F4F5, 0xFFD4D4D8, 0xFFA1A1AA, 0xFF71717A, 0xFF24242A, 0xFF09090B};
-                                int cur = cs.getColor();
-                                int nextIdx = 0;
-                                for (int idx = 0; idx < palette.length; idx++) {
-                                    if (palette[idx] == cur) {
-                                        nextIdx = (idx + 1) % palette.length;
-                                        break;
-                                    }
-                                }
-                                cs.setValue(palette[nextIdx]);
-                                ModuleManager.getInstance().saveConfig();
-                                return true;
-                            }
-                        }
-                        setY += 26;
+                    int toggleX = areaX + areaW - 38;
+                    int toggleY = curY + 10;
+                    if (mouseX >= toggleX && mouseX <= toggleX + 28 && mouseY >= toggleY && mouseY <= toggleY + 15) {
+                        m.toggle();
+                        ModuleManager.getInstance().saveConfig();
+                        return true;
                     }
-                    curY += (m.getSettings().size() * 26 + 8) + 6;
+
+                    int bindW = 36;
+                    int bindX = toggleX - bindW - 6;
+                    int bindY = curY + 9;
+                    if (mouseX >= bindX && mouseX <= bindX + bindW && mouseY >= bindY && mouseY <= bindY + 17) {
+                        listeningKeybindModule = (listeningKeybindModule == m) ? null : m;
+                        return true;
+                    }
+
+                    if (mouseX >= areaX && mouseX <= areaX + areaW && mouseY >= curY && mouseY < curY + HEADER_H) {
+                        toggleModuleExpanded(m);
+                        return true;
+                    }
+
+                    if (isExpanded && bodyH > 2 && mouseY >= curY + HEADER_H && mouseY <= curY + totalCardH) {
+                        if (handleAccordionBodyClick(m, areaX, curY + HEADER_H, areaW, mouseX, mouseY)) {
+                            return true;
+                        }
+                    }
+
+                    curY += totalCardH + CARD_GAP;
                 }
             }
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            // Правый клик по модулю — раскрытие настроек
-            int sidebarW = 140;
-            int areaX = guiX + sidebarW + 12;
-            int areaY = guiY + 38 + 10;
-            int areaW = guiW - sidebarW - 24;
+            if (mouseY >= areaY && mouseY <= areaBottom && mouseX >= areaX && mouseX <= areaX + areaW) {
+                List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
+                int curY = areaY - scrollOffset;
+                for (Module m : moduleList) {
+                    float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
+                    boolean hasSettings = hasVisibleSettings(m);
+                    boolean isExpanded = Boolean.TRUE.equals(expandedModules.get(m)) && hasSettings;
+                    int bodyTargetH = (hasSettings && (isExpanded || expAnim > 0.01f)) ? computeBodyHeight(m, areaW) : 0;
+                    int bodyH = Math.round(bodyTargetH * expAnim);
+                    int totalCardH = HEADER_H + bodyH;
 
-            List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
-            int curY = areaY;
-
-            for (Module m : moduleList) {
-                if (mouseX >= areaX && mouseX <= areaX + areaW && mouseY >= curY && mouseY <= curY + 36) {
-                    expandedModule = (expandedModule == m) ? null : m;
-                    return true;
-                }
-                curY += 36 + 6;
-                if (m == expandedModule) {
-                    curY += (m.getSettings().size() * 26 + 8) + 6;
+                    if (mouseY >= curY && mouseY <= curY + totalCardH) {
+                        toggleModuleExpanded(m);
+                        return true;
+                    }
+                    curY += totalCardH + CARD_GAP;
                 }
             }
         }
 
         return super.mouseClicked(click, bl);
+    }
+
+    private boolean handleAccordionBodyClick(Module m, int cardX, int bodyTop, int cardW, double mouseX, double mouseY) {
+        TextRenderer tr = this.textRenderer;
+        int innerW = cardW - INNER_PAD_X * 2;
+        int colW = (innerW - COL_GAP) / 2;
+        int curY = bodyTop + INNER_PAD_TOP;
+        int col = 0;
+
+        List<Setting<?>> settings = m.getSettings();
+        for (int i = 0, len = settings.size(); i < len; i++) {
+            Setting<?> s = settings.get(i);
+            if (!isSettingVisible(m, s)) continue;
+
+            if (s instanceof ModeSetting ms) {
+                if (col != 0) {
+                    col = 0;
+                    curY += CELL_H + ROW_GAP;
+                }
+                int rowX = cardX + INNER_PAD_X;
+                if (mouseY >= curY && mouseY <= curY + MODE_ROW_H && mouseX >= rowX && mouseX <= rowX + innerW) {
+                    String[] opts = ms.getModesArray();
+                    String label = ms.getName();
+                    int barW;
+                    int barX;
+                    if (label != null && !label.isEmpty() && tr != null) {
+                        int labelW = tr.getWidth(label) + 10;
+                        int minBarW = Math.min(innerW - labelW, Math.max(120, opts.length * 56));
+                        barW = Math.max(96, Math.min(innerW - labelW, Math.max(minBarW, (int) (innerW * 0.56f))));
+                        barX = rowX + innerW - barW;
+                    } else {
+                        barX = rowX;
+                        barW = innerW;
+                    }
+                    if (mouseX >= barX && mouseX <= barX + barW && opts.length > 0) {
+                        int innerBarW = barW - 2;
+                        for (int idx = 0; idx < opts.length; idx++) {
+                            int sx = barX + 1 + (innerBarW * idx) / opts.length;
+                            int nx = barX + 1 + (innerBarW * (idx + 1)) / opts.length;
+                            if (mouseX >= sx && mouseX < nx) {
+                                ms.setIndex(idx);
+                                ModuleManager.getInstance().saveConfig();
+                                clampScrollImmediate();
+                                return true;
+                            }
+                        }
+                    }
+                }
+                curY += MODE_ROW_H + 4;
+            } else {
+                int cellX = cardX + INNER_PAD_X + col * (colW + COL_GAP);
+                if (mouseX >= cellX && mouseX <= cellX + colW && mouseY >= curY && mouseY <= curY + CELL_H) {
+                    if (s instanceof BooleanSetting bs) {
+                        bs.toggle();
+                        ModuleManager.getInstance().saveConfig();
+                        clampScrollImmediate();
+                        return true;
+                    } else if (s instanceof NumberSetting ns) {
+                        draggingSlider = ns;
+                        draggingSliderX = cellX;
+                        draggingSliderW = colW;
+                        applySliderMouse(ns, mouseX, cellX, colW);
+                        return true;
+                    } else if (s instanceof ColorSetting cs) {
+                        int curCol = cs.getColor();
+                        int nextIdx = 0;
+                        for (int idx = 0; idx < COLOR_PALETTE.length; idx++) {
+                            if (COLOR_PALETTE[idx] == curCol) {
+                                nextIdx = (idx + 1) % COLOR_PALETTE.length;
+                                break;
+                            }
+                        }
+                        cs.setValue(COLOR_PALETTE[nextIdx]);
+                        ModuleManager.getInstance().saveConfig();
+                        return true;
+                    }
+                }
+                col++;
+                if (col >= 2) {
+                    col = 0;
+                    curY += CELL_H + ROW_GAP;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (!updateOverlay.isModalOpen() && maxScroll > 0) {
+            scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - (int) (verticalAmount * 24.0)));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
@@ -542,7 +751,6 @@ public class EclipseClickGui extends Screen {
             return true;
         }
 
-        // Назначение клавиши модуля
         if (listeningKeybindModule != null) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) {
                 listeningKeybindModule.setKeybind(0);
