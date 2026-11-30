@@ -57,8 +57,6 @@ public final class UpdateChecker {
     });
 
     private static volatile UpdateInfo pendingUpdate = null;
-    private static volatile String lastManifestJson = null;
-    private static volatile boolean lastBetaChannel = false;
     private static volatile String lastLoggedVersion = null;
 
     public record UpdateInfo(String currentVersion, String latestVersion, String downloadUrl, List<String> changelog) {}
@@ -76,11 +74,6 @@ public final class UpdateChecker {
         VisualConfig cfg = VisualConfig.getInstance();
         if (cfg != null && !cfg.checkUpdates) {
             return null;
-        }
-        boolean betaEnabled = cfg != null && cfg.betaChannel;
-        if (lastManifestJson != null && betaEnabled != lastBetaChannel) {
-            lastBetaChannel = betaEnabled;
-            pendingUpdate = parseManifestIfNewer(lastManifestJson, getCurrentModVersion(), betaEnabled);
         }
         return pendingUpdate;
     }
@@ -150,12 +143,7 @@ public final class UpdateChecker {
     }
 
     private static void handleManifestResponse(String body, String currentVersion) {
-        VisualConfig cfg = VisualConfig.getInstance();
-        boolean betaEnabled = cfg != null && cfg.betaChannel;
-        lastManifestJson = body;
-        lastBetaChannel = betaEnabled;
-
-        UpdateInfo info = parseManifestIfNewer(body, currentVersion, betaEnabled);
+        UpdateInfo info = parseManifestIfNewer(body, currentVersion);
         pendingUpdate = info;
         if (info != null && !info.latestVersion().equals(lastLoggedVersion)) {
             lastLoggedVersion = info.latestVersion();
@@ -165,12 +153,6 @@ public final class UpdateChecker {
     }
 
     public static UpdateInfo parseManifestIfNewer(String jsonBody, String currentVersion) {
-        VisualConfig cfg = VisualConfig.getInstance();
-        boolean betaChannelEnabled = cfg != null && cfg.betaChannel;
-        return parseManifestIfNewer(jsonBody, currentVersion, betaChannelEnabled);
-    }
-
-    public static UpdateInfo parseManifestIfNewer(String jsonBody, String currentVersion, boolean betaChannelEnabled) {
         if (jsonBody == null || jsonBody.isBlank()) return null;
         try {
             JsonElement parsed = JsonParser.parseString(jsonBody);
@@ -180,18 +162,7 @@ public final class UpdateChecker {
             String rootUrl = getStringOrEmpty(root, "download_url");
             List<String> rootChanges = readChangelog(root);
 
-            UpdateInfo stableCandidate = extractCandidate(root, currentVersion, rootUrl, rootChanges);
-            UpdateInfo best = stableCandidate;
-
-            if (betaChannelEnabled && root.has("beta") && root.get("beta").isJsonObject()) {
-                JsonObject betaObj = root.getAsJsonObject("beta");
-                UpdateInfo betaCandidate = extractCandidate(betaObj, currentVersion, rootUrl, rootChanges);
-                if (betaCandidate != null && (best == null || isNewerVersion(best.latestVersion(), betaCandidate.latestVersion()))) {
-                    best = betaCandidate;
-                }
-            }
-
-            return best;
+            return extractCandidate(root, currentVersion, rootUrl, rootChanges);
         } catch (Throwable ignored) {
             return null;
         }

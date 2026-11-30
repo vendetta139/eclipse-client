@@ -980,10 +980,6 @@ public class PrefixMenuScreen extends Screen {
                 "Ищет новые версии мода на GitHub в фоне",
                 () -> visualConfig.checkUpdates, v -> visualConfig.checkUpdates = v);
 
-        addSetting(ScreenTab.THEME, RowType.TOGGLE, "betaChannel", "Бета-канал обновлений",
-                "Внимание: бета-сборки могут работать с ошибками",
-                () -> visualConfig.betaChannel, v -> visualConfig.betaChannel = v);
-
         repositionSettingRows();
     }
 

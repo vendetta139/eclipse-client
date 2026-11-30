@@ -23,7 +23,6 @@ public class VisualConfig {
 
     // --- 0. Общие настройки и монохромная тема UI ---
     public boolean checkUpdates = true;
-    public boolean betaChannel = false;
     public int themePreset = 0; // 0: Obsidian, 1: Ghost, 2: Inverted
     public int themePrimaryColor = 0xFFF4F4F5;
     public int themeSecondaryColor = 0xFF71717A;
