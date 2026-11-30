@@ -20,10 +20,10 @@ public class ViewModelModule extends Module {
     public ViewModelModule() {
         super("ViewModel", "Меняет положение и размер предметов в руках", Category.ANIMATIONS, 0, false);
         addSetting(scaleX);
-        addSetting(scaleY);
-        addSetting(scaleZ);
         addSetting(posX);
+        addSetting(scaleY);
         addSetting(posY);
+        addSetting(scaleZ);
         addSetting(posZ);
         addSetting(blockHit);
         addSetting(lowShield);
