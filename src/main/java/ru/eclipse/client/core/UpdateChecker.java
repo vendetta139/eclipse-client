@@ -210,7 +210,8 @@ public final class UpdateChecker {
     }
 
     /**
-     * Сравнение версий по SemVer (major.minor.patch и опциональный pre-release).
+     * Сравнение версий: major.minor.patch[.sub...] и суффиксы.
+     * Pre-release (beta/alpha/rc/dev/pre/snapshot) < базового релиза < hotfix/fix/patch и прочих пост-релизных меток.
      * Возвращает true, только если remote строго новее current.
      */
     public static boolean isNewerVersion(String current, String remote) {
@@ -241,7 +242,11 @@ public final class UpdateChecker {
         return null;
     }
 
-    private record SemVer(int major, int minor, int patch, String preRelease) implements Comparable<SemVer> {
+    private record SemVer(int[] numbers, int stage, String suffix) implements Comparable<SemVer> {
+        private static final int STAGE_PRE = -1;
+        private static final int STAGE_BASE = 0;
+        private static final int STAGE_POST = 1;
+
         static SemVer parse(String raw) {
             if (raw == null || raw.isBlank()) return null;
             String s = stripPrefix(raw);
@@ -249,53 +254,121 @@ public final class UpdateChecker {
             if (plusIdx >= 0) {
                 s = s.substring(0, plusIdx);
             }
-            String pre = "";
-            int dashIdx = s.indexOf('-');
-            if (dashIdx >= 0) {
-                pre = s.substring(dashIdx + 1);
-                s = s.substring(0, dashIdx);
+            s = s.trim();
+
+            String suf = "";
+            int sepIdx = findSuffixSeparator(s);
+            if (sepIdx >= 0) {
+                suf = s.substring(sepIdx + 1).trim();
+                s = s.substring(0, sepIdx).trim();
             }
+
             String[] parts = s.split("\\.");
+            if (parts.length == 0) return null;
+            int[] nums = new int[Math.max(3, parts.length)];
             try {
-                int maj = parts.length > 0 && !parts[0].isEmpty() ? Integer.parseInt(parts[0]) : 0;
-                int min = parts.length > 1 && !parts[1].isEmpty() ? Integer.parseInt(parts[1]) : 0;
-                int pat = parts.length > 2 && !parts[2].isEmpty() ? Integer.parseInt(parts[2]) : 0;
-                return new SemVer(maj, min, pat, pre);
+                for (int i = 0; i < parts.length; i++) {
+                    nums[i] = parts[i].isEmpty() ? 0 : Integer.parseInt(parts[i]);
+                }
             } catch (NumberFormatException e) {
                 return null;
             }
+
+            int st = classifyStage(suf);
+            return new SemVer(nums, st, suf);
+        }
+
+        private static int findSuffixSeparator(String s) {
+            int dash = s.indexOf('-');
+            int space = s.indexOf(' ');
+            if (dash >= 0 && space >= 0) return Math.min(dash, space);
+            return Math.max(dash, space);
+        }
+
+        private static int classifyStage(String suf) {
+            if (suf == null || suf.isEmpty()) return STAGE_BASE;
+            String lower = suf.toLowerCase(java.util.Locale.ROOT);
+            if (startsWithPreTag(lower, "beta")
+                    || startsWithPreTag(lower, "alpha")
+                    || startsWithPreTag(lower, "rc")
+                    || startsWithPreTag(lower, "dev")
+                    || startsWithPreTag(lower, "pre")
+                    || startsWithPreTag(lower, "snapshot")) {
+                return STAGE_PRE;
+            }
+            // hotfix, fix, patch и любые именные пост-релизные суффиксы новее базовой версии
+            return STAGE_POST;
+        }
+
+        private static boolean startsWithPreTag(String lower, String tag) {
+            if (!lower.startsWith(tag)) return false;
+            if (lower.length() == tag.length()) return true;
+            char next = lower.charAt(tag.length());
+            return !Character.isLetter(next);
         }
 
         @Override
         public int compareTo(SemVer other) {
-            if (this.major != other.major) return Integer.compare(this.major, other.major);
-            if (this.minor != other.minor) return Integer.compare(this.minor, other.minor);
-            if (this.patch != other.patch) return Integer.compare(this.patch, other.patch);
+            int maxNums = Math.max(this.numbers.length, other.numbers.length);
+            for (int i = 0; i < maxNums; i++) {
+                int a = i < this.numbers.length ? this.numbers[i] : 0;
+                int b = i < other.numbers.length ? other.numbers[i] : 0;
+                if (a != b) return Integer.compare(a, b);
+            }
 
-            boolean thisPre = this.preRelease != null && !this.preRelease.isEmpty();
-            boolean otherPre = other.preRelease != null && !other.preRelease.isEmpty();
-            if (!thisPre && !otherPre) return 0;
-            if (!thisPre) return 1;  // 2.0.1 > 2.0.1-beta.1
-            if (!otherPre) return -1;
+            if (this.stage != other.stage) {
+                return Integer.compare(this.stage, other.stage);
+            }
+            if (this.stage == STAGE_BASE) return 0;
 
-            String[] a = this.preRelease.split("\\.");
-            String[] b = other.preRelease.split("\\.");
-            int len = Math.min(a.length, b.length);
+            List<String> a = tokenizeSuffix(this.suffix);
+            List<String> b = tokenizeSuffix(other.suffix);
+            int len = Math.min(a.size(), b.size());
             for (int i = 0; i < len; i++) {
-                boolean aNum = isDigitsOnly(a[i]);
-                boolean bNum = isDigitsOnly(b[i]);
+                String ta = a.get(i);
+                String tb = b.get(i);
+                boolean aNum = isDigitsOnly(ta);
+                boolean bNum = isDigitsOnly(tb);
                 if (aNum && bNum) {
-                    int cmp = compareNumericStrings(a[i], b[i]);
+                    int cmp = compareNumericStrings(ta, tb);
                     if (cmp != 0) return cmp;
                 } else if (aNum != bNum) {
-                    // В SemVer числовые идентификаторы имеют меньший приоритет, чем буквенные
                     return aNum ? -1 : 1;
                 } else {
-                    int cmp = a[i].compareToIgnoreCase(b[i]);
+                    int cmp = ta.compareToIgnoreCase(tb);
                     if (cmp != 0) return cmp;
                 }
             }
-            return Integer.compare(a.length, b.length);
+            return Integer.compare(a.size(), b.size());
+        }
+
+        private static List<String> tokenizeSuffix(String s) {
+            List<String> tokens = new ArrayList<>();
+            if (s == null || s.isEmpty()) return tokens;
+            StringBuilder cur = new StringBuilder();
+            int prevType = 0; // 1 = digit, 2 = letter
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if (ch == '.' || ch == '-' || ch == '_' || ch == ' ') {
+                    if (!cur.isEmpty()) {
+                        tokens.add(cur.toString());
+                        cur.setLength(0);
+                    }
+                    prevType = 0;
+                    continue;
+                }
+                int type = Character.isDigit(ch) ? 1 : 2;
+                if (prevType != 0 && prevType != type && !cur.isEmpty()) {
+                    tokens.add(cur.toString());
+                    cur.setLength(0);
+                }
+                cur.append(ch);
+                prevType = type;
+            }
+            if (!cur.isEmpty()) {
+                tokens.add(cur.toString());
+            }
+            return tokens;
         }
 
         private static boolean isDigitsOnly(String s) {
