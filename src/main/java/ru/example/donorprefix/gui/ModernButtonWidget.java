@@ -141,7 +141,7 @@ public class ModernButtonWidget extends ClickableWidget {
                     borderColor = EclipseColors.BORDER_ACTIVE;
                     textColor = EclipseColors.TEXT_ON_ACCENT;
                 }
-                case SECONDARY, ACTION_NAV, STEPPER, TAB_INACTIVE -> {
+                case SECONDARY, ACTION_NAV, STEPPER -> {
                     if (hovered) {
                         bgColor = EclipseColors.BG_HOVER;
                         borderColor = EclipseColors.BORDER_ACTIVE;
@@ -149,6 +149,17 @@ public class ModernButtonWidget extends ClickableWidget {
                     } else {
                         bgColor = EclipseColors.BG_CARD;
                         borderColor = EclipseColors.BORDER;
+                        textColor = EclipseColors.TEXT_SECONDARY;
+                    }
+                }
+                case TAB_INACTIVE -> {
+                    if (hovered) {
+                        bgColor = 0x9C1C1C24;
+                        borderColor = EclipseColors.BORDER_ACTIVE;
+                        textColor = EclipseColors.TEXT_PRIMARY;
+                    } else {
+                        bgColor = 0x70121216;
+                        borderColor = 0x9924242A;
                         textColor = EclipseColors.TEXT_SECONDARY;
                     }
                 }
@@ -186,7 +197,7 @@ public class ModernButtonWidget extends ClickableWidget {
                     }
                 }
                 case TAB_ACTIVE -> {
-                    bgColor = hovered ? EclipseColors.BG_HOVER : EclipseColors.BG_SIDEBAR_ACTIVE;
+                    bgColor = hovered ? 0xB81E1E26 : 0x9818181F;
                     borderColor = EclipseColors.BORDER_ACTIVE;
                     textColor = EclipseColors.TEXT_PRIMARY;
                 }

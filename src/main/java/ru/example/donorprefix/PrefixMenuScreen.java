@@ -14,6 +14,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 import ru.example.donorprefix.gui.AnimationUtil;
+import ru.example.donorprefix.gui.ArkionCharacterRenderer;
 import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.ClickGuiUiHelper;
 import ru.example.donorprefix.gui.ColorPickerModal;
@@ -106,6 +107,7 @@ public class PrefixMenuScreen extends Screen {
     // Интерактивная палитра цветов
     private final ColorPickerModal colorPicker = new ColorPickerModal();
     private final UpdateNoticeOverlay updateOverlay = new UpdateNoticeOverlay();
+    private final ClickGuiUiHelper.Palette glassPalette = new ClickGuiUiHelper.Palette();
 
     // Сайдбарные кнопки и заголовок
     private final List<ModernButtonWidget> sidebarTabButtons = new ArrayList<>();
@@ -226,8 +228,8 @@ public class PrefixMenuScreen extends Screen {
             this.isClosing = false;
             this.tabSwitchStartTime = System.currentTimeMillis();
 
-            this.dialogWidth = Math.min(730, Math.max(620, this.width - 36));
-            this.dialogHeight = Math.min(445, Math.max(380, this.height - 28));
+            this.dialogWidth = Math.min(760, Math.max(620, this.width - 28));
+            this.dialogHeight = Math.min(450, Math.max(380, this.height - 24));
 
             this.dialogLeft = (this.width - dialogWidth) / 2;
             this.dialogTop = (this.height - dialogHeight) / 2;
@@ -1351,15 +1353,57 @@ public class PrefixMenuScreen extends Screen {
         } catch (Throwable ignored) {}
     }
 
+    private ClickGuiUiHelper.Palette resolveGlassPalette() {
+        ClickGuiUiHelper.Palette base = ClickGuiUiHelper.resolvePalette();
+        glassPalette.darkTheme = base.darkTheme;
+        glassPalette.windowBg = base.darkTheme ? 0xE608090D : 0xEEF4F4F5;
+        glassPalette.headerBarBg = base.darkTheme ? 0xA8101116 : 0xCCF4F4F5;
+        glassPalette.sidebarBg = base.darkTheme ? 0x90090A0E : 0xB8ECECF1;
+        glassPalette.cardHeaderBg = base.darkTheme ? 0x8C14141A : 0xB8E4E4E7;
+        glassPalette.cardHeaderHoverBg = base.darkTheme ? 0xB81E1E26 : 0xD4DCDCE2;
+        glassPalette.cardBodyBg = base.darkTheme ? 0xB40C0C12 : 0xD0D6D6DD;
+        glassPalette.border = base.darkTheme ? 0xB02C2C38 : 0xCCB8B8C2;
+        glassPalette.borderActive = base.borderActive;
+        glassPalette.innerDivider = base.darkTheme ? 0x9C282834 : 0xCCC2C2CC;
+        glassPalette.textPrimary = base.textPrimary;
+        glassPalette.textSecondary = base.darkTheme ? 0xFFB0B0BA : base.textSecondary;
+        glassPalette.textMuted = base.darkTheme ? 0xFF7D7D88 : base.textMuted;
+        glassPalette.accentBg = base.accentBg;
+        glassPalette.textOnAccent = base.textOnAccent;
+        glassPalette.trackBg = base.darkTheme ? 0xB0262632 : base.trackBg;
+        glassPalette.segBg = base.darkTheme ? 0xA8121218 : base.segBg;
+        return glassPalette;
+    }
+
     private void renderMainDialog(DrawContext context, float alpha) {
-        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
-        int mainBg = RenderUtils.multiplyAlpha(p.windowBg, alpha);
-        int outlineCol = RenderUtils.multiplyAlpha(p.border, alpha);
-        RenderUtils.drawFlatCard(context, dialogLeft, dialogTop, dialogWidth, dialogHeight, mainBg, outlineCol);
+        ClickGuiUiHelper.Palette p = resolveGlassPalette();
+        int left = dialogLeft + 1;
+        int top = dialogTop + 1;
+        int right = dialogLeft + dialogWidth - 1;
+        int bottom = dialogTop + dialogHeight - 1;
+
+        context.fillGradient(left, top, right, bottom,
+                RenderUtils.multiplyAlpha(p.darkTheme ? 0xE60A0C11 : 0xEEF4F4F5, alpha),
+                RenderUtils.multiplyAlpha(p.darkTheme ? 0xEC06070A : 0xF2EAEAEE, alpha));
+
+        float charH = Math.max(10.0f, dialogHeight - 2.0f);
+        float charW = charH * ArkionCharacterRenderer.ASPECT;
+        float contentCenterX = dialogLeft + sidebarWidth + (dialogWidth - sidebarWidth) * 0.5f;
+        float charX = contentCenterX - charW * 0.54f;
+        float charAlpha = (p.darkTheme ? 0.72f : 0.24f) * alpha;
+        context.enableScissor(left, top, right, bottom);
+        ArkionCharacterRenderer.render(context, charX, top, charW, charH, charAlpha, true, true);
+        context.disableScissor();
+
+        if (p.darkTheme) {
+            context.fill(left, top, right, bottom, RenderUtils.multiplyAlpha(0x38050608, alpha));
+        }
+        RenderUtils.drawBorder(context, dialogLeft, dialogTop, dialogWidth, dialogHeight,
+                RenderUtils.multiplyAlpha(p.border, alpha));
     }
 
     private void renderSidebar(DrawContext context, float alpha) {
-        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+        ClickGuiUiHelper.Palette p = resolveGlassPalette();
         int sidebarBg = RenderUtils.multiplyAlpha(p.sidebarBg, alpha);
         context.fill(dialogLeft + 1, dialogTop + 39, dialogLeft + sidebarWidth, dialogTop + dialogHeight - 1, sidebarBg);
 
@@ -1383,7 +1427,7 @@ public class PrefixMenuScreen extends Screen {
 
     private void renderHeader(DrawContext context, float alpha) {
         try {
-            ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+            ClickGuiUiHelper.Palette p = resolveGlassPalette();
             int headerPlateBg = RenderUtils.multiplyAlpha(p.headerBarBg, alpha);
             context.fill(dialogLeft + 1, dialogTop + 1, dialogLeft + dialogWidth - 1, dialogTop + 38, headerPlateBg);
 
@@ -1454,8 +1498,9 @@ public class PrefixMenuScreen extends Screen {
             setCardWidgetsVisible(card, true);
 
             boolean isActive = (i == activeIdx && config.enabled);
-            int cardBg = RenderUtils.multiplyAlpha(EclipseColors.BG_CARD, alpha);
-            int cardBorder = isActive ? RenderUtils.multiplyAlpha(EclipseColors.BORDER_ACTIVE, alpha) : RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
+            ClickGuiUiHelper.Palette p = resolveGlassPalette();
+            int cardBg = RenderUtils.multiplyAlpha(p.cardHeaderBg, alpha);
+            int cardBorder = isActive ? RenderUtils.multiplyAlpha(p.borderActive, alpha) : RenderUtils.multiplyAlpha(p.border, alpha);
 
             // Плоская карточка префикса
             RenderUtils.drawFlatCard(context, contentLeft + 6, cardY, listWidth, cardH, cardBg, cardBorder);
@@ -1491,8 +1536,9 @@ public class PrefixMenuScreen extends Screen {
         int settingsY = addY + 34;
 
         if (settingsY + 100 >= contentTop && settingsY <= contentBottom) {
+            ClickGuiUiHelper.Palette p = resolveGlassPalette();
             RenderUtils.drawFlatCard(context, contentLeft + 6, settingsY, listWidth, 106,
-                    RenderUtils.multiplyAlpha(EclipseColors.BG_CARD, alpha), RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha));
+                    RenderUtils.multiplyAlpha(p.cardHeaderBg, alpha), RenderUtils.multiplyAlpha(p.border, alpha));
 
             RenderUtils.drawTextWithShadow(context, this.textRenderer, Text.literal("Параметры ротации").formatted(Formatting.BOLD),
                     contentLeft + 14, settingsY + 7, RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha));
@@ -1514,7 +1560,7 @@ public class PrefixMenuScreen extends Screen {
     }
 
     private void renderSettingsTab(DrawContext context, int mouseX, int mouseY, float alpha) {
-        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+        ClickGuiUiHelper.Palette p = resolveGlassPalette();
 
         // Анимируем раскрытия и зажимаем скролл динамически
         for (SettingRow r : settingRows) {
@@ -1539,7 +1585,7 @@ public class PrefixMenuScreen extends Screen {
                 ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal(titleText).formatted(Formatting.BOLD),
                         r.x + 12, r.y + 9, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
-                int titleW = this.textRenderer.getWidth(titleText);
+                int titleW = ArkionFont.width(this.textRenderer, titleText);
                 int lineStart = r.x + 18 + titleW;
                 int lineEnd = r.x + r.width - 8;
                 if (lineEnd > lineStart) {
@@ -1650,7 +1696,7 @@ public class PrefixMenuScreen extends Screen {
                 sliderAnimMap.put(c.key, smoothPct);
 
                 Text valText = getCachedSettingSliderText(c, val);
-                String label = ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - this.textRenderer.getWidth(valText) - 6);
+                String label = ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - ArkionFont.width(this.textRenderer, valText) - 6);
                 ClickGuiUiHelper.drawCompactSliderCell(context, this.textRenderer, p, c.x, c.y, c.width, label, valText, smoothPct, dimmed, hovAnim);
             }
             case SEGMENTED -> {
@@ -1691,7 +1737,7 @@ public class PrefixMenuScreen extends Screen {
     private void renderSearchTab(DrawContext context, int mouseX, int mouseY, float alpha) {
         repositionSettingRows();
         hidePrefixTabWidgets();
-        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+        ClickGuiUiHelper.Palette p = resolveGlassPalette();
 
         int matchCount = 0;
         for (SettingRow r : settingRows) {
@@ -1707,7 +1753,7 @@ public class PrefixMenuScreen extends Screen {
                     contentLeft + 8, startY + 2, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
             String countText = "Найдено: " + matchCount;
-            int countW = this.textRenderer.getWidth(countText);
+            int countW = ArkionFont.width(this.textRenderer, countText);
             ClickGuiUiHelper.drawText(context, this.textRenderer, countText,
                     contentRight - countW - 14, startY + 2, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
 
