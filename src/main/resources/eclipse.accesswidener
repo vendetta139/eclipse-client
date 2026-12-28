@@ -4,3 +4,7 @@ accessible method net/minecraft/client/render/Camera clipToSpace (F)F
 accessible field net/minecraft/client/render/fog/FogRenderer fogEnabled Z
 accessible field net/minecraft/client/render/item/HeldItemRenderer equipProgressMainHand F
 accessible field net/minecraft/client/render/item/HeldItemRenderer equipProgressOffHand F
+accessible class net/minecraft/client/gui/DrawContext$ScissorStack
+accessible field net/minecraft/client/gui/DrawContext state Lnet/minecraft/client/gui/render/state/GuiRenderState;
+accessible field net/minecraft/client/gui/DrawContext scissorStack Lnet/minecraft/client/gui/DrawContext$ScissorStack;
+accessible method net/minecraft/client/gui/DrawContext$ScissorStack peekLast ()Lnet/minecraft/client/gui/ScreenRect;

@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix3x2fStack;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.RenderUtils;
 import ru.example.donorprefix.visual.TargetHUDManager;
@@ -81,7 +82,7 @@ public class TargetHudElement extends HudElement {
         if (distTenths != lastDistTenths || cachedDistW < 0) {
             lastDistTenths = distTenths;
             cachedDistStr = (distTenths / 10) + "." + (distTenths % 10) + "m";
-            cachedDistW = client.textRenderer.getWidth(cachedDistStr);
+            cachedDistW = ArkionFont.width(client.textRenderer, cachedDistStr);
         }
 
         int curHpInt = Math.round(curHp);

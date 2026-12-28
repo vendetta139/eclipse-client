@@ -131,7 +131,7 @@ public final class EclipseTheme {
             float pulse = 0.88f + 0.12f * (float) Math.sin(timeSec * 2.0f);
             int titleColor = withAlpha(EclipseColors.TEXT_PRIMARY, alpha * pulse);
             int titleY = screenHeight / 2 + 32;
-            RenderUtils.drawCenteredTextWithShadow(context, textRenderer, Text.literal("E  C  L  I  P  S  E"), screenWidth / 2, titleY, titleColor);
+            RenderUtils.drawCenteredTextWithShadow(context, textRenderer, Text.literal("A  R  K  I  O  N"), screenWidth / 2, titleY, titleColor);
 
             int subColor = withAlpha(EclipseColors.TEXT_SECONDARY, alpha * 0.9f);
             RenderUtils.drawCenteredTextWithShadow(context, textRenderer, Text.literal("C L I E N T   1 . 2 1 . 1 1"), screenWidth / 2, titleY + 14, subColor);

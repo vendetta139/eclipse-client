@@ -18,7 +18,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.example.donorprefix.gui.AnimationUtil;
-import ru.example.donorprefix.gui.CosmicBackgroundRenderer;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.EclipseTheme;
 import ru.example.donorprefix.gui.RenderUtils;
@@ -117,7 +116,7 @@ public abstract class ScreenMixin {
         if (context == null || this.client == null) return;
 
         if (this.client.world == null) {
-            CosmicBackgroundRenderer.render(context, this.width, this.height, 1.0f);
+            context.fillGradient(0, 0, this.width, this.height, 0xFF0A0B0F, 0xFF06070A);
         } else {
             context.fillGradient(0, 0, this.width, this.height, 0xB809090B, 0xD8121215);
         }
@@ -165,7 +164,7 @@ public abstract class ScreenMixin {
 
             RenderUtils.drawFlatCard(context, badgeX, badgeY, badgeW, badgeH, EclipseColors.BG_CARD, EclipseColors.BORDER);
             EclipseTheme.drawEclipseBadge(context, badgeX + 6, badgeY + 2, 16, 1.0f);
-            RenderUtils.drawTextWithShadow(context, tr, Text.literal("ECLIPSE"), badgeX + 28, badgeY + 6, EclipseColors.TEXT_PRIMARY);
+            RenderUtils.drawTextWithShadow(context, tr, Text.literal("ARKION"), badgeX + 28, badgeY + 6, EclipseColors.TEXT_PRIMARY);
         } catch (Throwable ignored) {}
     }
 }

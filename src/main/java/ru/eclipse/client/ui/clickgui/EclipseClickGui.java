@@ -18,6 +18,8 @@ import ru.eclipse.client.module.setting.*;
 import ru.example.donorprefix.ClientPrefixConfig;
 import ru.example.donorprefix.PrefixMenuScreen;
 import ru.example.donorprefix.gui.AnimationUtil;
+import ru.example.donorprefix.gui.ArkionCharacterRenderer;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.ClickGuiUiHelper;
 import ru.example.donorprefix.gui.EclipseTheme;
 import ru.example.donorprefix.gui.HudEditorScreen;
@@ -34,13 +36,14 @@ import java.util.Map;
  */
 public class EclipseClickGui extends Screen {
 
-    private static final String HEADER_TITLE = "ECLIPSE";
-    private static final String HEADER_TITLE_SUFFIX = " CLIENT";
+    private static final String HEADER_TITLE = "ARKION";
+    private static final String HEADER_TITLE_SUFFIX = "";
     private static final String HEADER_SUB_PREFIX = "| 1.21.11 ";
     private static final String HEADER_SUB_AUTHOR = "by alone.vendetta";
     private static final Text HUD_BTN_TEXT = Text.literal("HUD РЕДАКТОР");
     private static final Text PFX_BTN_TEXT = Text.literal("ПРЕФИКСЫ");
 
+    private static final int HEADER_BAR_H = 38;
     private static final int HEADER_H = 36;
     private static final int CARD_GAP = 6;
     private static final int INNER_PAD_X = 12;
@@ -54,8 +57,10 @@ public class EclipseClickGui extends Screen {
 
     private int guiX = 100;
     private int guiY = 60;
-    private int guiW = 580;
-    private int guiH = 380;
+    private int guiW = 760;
+    private int guiH = 440;
+    private int sidebarW = 136;
+    private final ClickGuiUiHelper.Palette glassPalette = new ClickGuiUiHelper.Palette();
 
     private boolean draggingWindow = false;
     private int dragOffsetX = 0;
@@ -72,27 +77,61 @@ public class EclipseClickGui extends Screen {
     private boolean sliderDirty = false;
 
     private float openProgress = 0.0f;
+    private float smoothScroll = 0.0f;
+    private float animatedCategoryOffset = -1.0f;
+    private float hudBtnHoverAnim = 0.0f;
+    private float pfxBtnHoverAnim = 0.0f;
+    private float tabFadeAnim = 1.0f;
     private long lastRenderTime = 0L;
 
     // По умолчанию все модули свёрнуты
     private final Map<Module, Boolean> expandedModules = new HashMap<>();
     private final Map<Module, Float> moduleToggleAnims = new HashMap<>();
     private final Map<Module, Float> moduleExpandAnims = new HashMap<>();
+    private final Map<Module, Float> moduleHoverAnims = new HashMap<>();
+    private final Map<Category, Float> categoryHoverAnims = new HashMap<>();
+    private final Map<Setting<?>, Float> settingAnims = new HashMap<>();
+    private final Map<Setting<?>, Float> settingHoverAnims = new HashMap<>();
     private final UpdateNoticeOverlay updateOverlay = new UpdateNoticeOverlay();
 
     public EclipseClickGui() {
-        super(Text.literal("ECLIPSE CLIENT — ClickGUI"));
+        super(Text.literal("ARKION — ClickGUI"));
     }
 
     @Override
     protected void init() {
         this.openProgress = 0.0f;
+        this.tabFadeAnim = 1.0f;
+        this.smoothScroll = this.scrollOffset;
         this.lastRenderTime = System.currentTimeMillis();
 
-        this.guiW = Math.min(600, this.width - 36);
-        this.guiH = Math.min(390, this.height - 36);
+        this.guiW = Math.min(760, this.width - 28);
+        this.guiH = Math.min(440, this.height - 28);
+        this.sidebarW = this.guiW >= 640 ? 136 : 122;
         this.guiX = (this.width - this.guiW) / 2;
         this.guiY = (this.height - this.guiH) / 2;
+    }
+
+    private ClickGuiUiHelper.Palette resolveGlassPalette() {
+        ClickGuiUiHelper.Palette base = ClickGuiUiHelper.resolvePalette();
+        glassPalette.darkTheme = base.darkTheme;
+        glassPalette.windowBg = base.darkTheme ? 0xE608090D : 0xEEF4F4F5;
+        glassPalette.headerBarBg = base.darkTheme ? 0xA8101116 : 0xCCF4F4F5;
+        glassPalette.sidebarBg = base.darkTheme ? 0x90090A0E : 0xB8ECECF1;
+        glassPalette.cardHeaderBg = base.darkTheme ? 0x8C14141A : 0xB8E4E4E7;
+        glassPalette.cardHeaderHoverBg = base.darkTheme ? 0xB81E1E26 : 0xD4DCDCE2;
+        glassPalette.cardBodyBg = base.darkTheme ? 0xB40C0C12 : 0xD0D6D6DD;
+        glassPalette.border = base.darkTheme ? 0xB02C2C38 : 0xCCB8B8C2;
+        glassPalette.borderActive = base.borderActive;
+        glassPalette.innerDivider = base.darkTheme ? 0x9C282834 : 0xCCC2C2CC;
+        glassPalette.textPrimary = base.textPrimary;
+        glassPalette.textSecondary = base.darkTheme ? 0xFFB0B0BA : base.textSecondary;
+        glassPalette.textMuted = base.darkTheme ? 0xFF7D7D88 : base.textMuted;
+        glassPalette.accentBg = base.accentBg;
+        glassPalette.textOnAccent = base.textOnAccent;
+        glassPalette.trackBg = base.darkTheme ? 0xB0262632 : base.trackBg;
+        glassPalette.segBg = base.darkTheme ? 0xA8121218 : base.segBg;
+        return glassPalette;
     }
 
     @Override
@@ -113,9 +152,28 @@ public class EclipseClickGui extends Screen {
         context.fill(0, 0, this.width, this.height, (bgDarkness << 24) | 0x050508);
 
         handleMouseDragging(mouseX, mouseY);
-        renderGuiWindow(context, mouseX, mouseY, alpha, deltaSec);
 
-        super.render(context, mouseX, mouseY, delta);
+        org.joml.Matrix3x2fStack matrices = context.getMatrices();
+        boolean pushed = false;
+        if (matrices != null && alpha < 0.999f) {
+            float scale = 0.96f + 0.04f * alpha;
+            float slideY = (1.0f - alpha) * 10.0f;
+            float cx = guiX + guiW * 0.5f;
+            float cy = guiY + guiH * 0.5f;
+            matrices.pushMatrix();
+            matrices.translate(cx, cy + slideY);
+            matrices.scale(scale, scale);
+            matrices.translate(-cx, -cy);
+            pushed = true;
+        }
+        try {
+            renderGuiWindow(context, mouseX, mouseY, alpha, deltaSec);
+            super.render(context, mouseX, mouseY, delta);
+        } finally {
+            if (pushed) {
+                matrices.popMatrix();
+            }
+        }
         updateOverlay.renderModal(context, this.textRenderer, this.width, this.height, mouseX, mouseY);
     }
 
@@ -162,19 +220,38 @@ public class EclipseClickGui extends Screen {
         TextRenderer tr = this.textRenderer;
         if (tr == null) return;
 
-        ClickGuiUiHelper.Palette p = ClickGuiUiHelper.resolvePalette();
+        ClickGuiUiHelper.Palette p = resolveGlassPalette();
 
-        // Главный корпус окна
-        RenderUtils.drawFlatCard(context, guiX, guiY, guiW, guiH, p.windowBg, p.border);
+        // Главный корпус окна и фоновый персонаж внутри всей менюшки
+        int headerBarH = HEADER_BAR_H;
+        int contentY = guiY + headerBarH;
+        int contentBottom = guiY + guiH - 1;
+        context.fillGradient(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom,
+                p.darkTheme ? 0xE60A0C11 : 0xEEF4F4F5,
+                p.darkTheme ? 0xEC06070A : 0xF2EAEAEE);
 
-        // Шапка окна
-        int headerBarH = 38;
+        float charH = guiH - 2;
+        float charW = charH * ArkionCharacterRenderer.ASPECT;
+        float contentCenterX = guiX + sidebarW + (guiW - sidebarW) * 0.5f;
+        float charX = contentCenterX - charW * 0.54f;
+        float charAlpha = (p.darkTheme ? 0.72f : 0.24f) * alpha;
+        context.enableScissor(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom);
+        ArkionCharacterRenderer.render(context, charX, guiY + 1, charW, charH, charAlpha, true, true);
+        context.disableScissor();
+
+        // Лёгкое затемнение поверх фона для читаемости текста и карточек
+        if (p.darkTheme) {
+            context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom, 0x38050608);
+        }
+        RenderUtils.drawBorder(context, guiX, guiY, guiW, guiH, p.border);
+
+        // Шапка окна (полупрозрачная поверх фона)
         context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, guiY + headerBarH, p.headerBarBg);
         context.fill(guiX + 1, guiY + headerBarH - 1, guiX + guiW - 1, guiY + headerBarH, p.border);
 
         EclipseTheme.drawEclipseBadge(context, guiX + 12, guiY + 11, 16, alpha);
         ClickGuiUiHelper.drawText(context, tr, HEADER_TITLE, guiX + 34, guiY + 15, p.textPrimary);
-        int titleX2 = guiX + 34 + tr.getWidth(HEADER_TITLE);
+        int titleX2 = guiX + 34 + ArkionFont.width(tr, HEADER_TITLE);
         ClickGuiUiHelper.drawText(context, tr, HEADER_TITLE_SUFFIX, titleX2, guiY + 15, p.textSecondary);
 
         int hudBtnW = 84;
@@ -182,62 +259,76 @@ public class EclipseClickGui extends Screen {
         int hudBtnX = guiX + guiW - hudBtnW - 10;
         int hudBtnY = guiY + 9;
         boolean hoverHud = mouseX >= hudBtnX && mouseX <= hudBtnX + hudBtnW && mouseY >= hudBtnY && mouseY <= hudBtnY + hudBtnH;
-        RenderUtils.drawFlatCard(context, hudBtnX, hudBtnY, hudBtnW, hudBtnH,
-                hoverHud ? p.accentBg : p.cardHeaderBg, hoverHud ? p.borderActive : p.border);
-        ClickGuiUiHelper.drawCenteredText(context, tr, HUD_BTN_TEXT, hudBtnX + hudBtnW / 2, hudBtnY + 6,
-                hoverHud ? p.textOnAccent : p.textPrimary);
+        hudBtnHoverAnim = AnimationUtil.deltaLerp(hudBtnHoverAnim, hoverHud ? 1.0f : 0.0f, 16.0f, deltaSec);
+        int hudY = Math.round(hudBtnY - hudBtnHoverAnim);
+        RenderUtils.drawFlatCard(context, hudBtnX, hudY, hudBtnW, hudBtnH,
+                ClickGuiUiHelper.lerpBetween(p.cardHeaderBg, p.accentBg, hudBtnHoverAnim),
+                ClickGuiUiHelper.lerpBetween(p.border, p.borderActive, hudBtnHoverAnim));
+        ClickGuiUiHelper.drawCenteredText(context, tr, HUD_BTN_TEXT, hudBtnX + hudBtnW / 2, hudY + 6,
+                ClickGuiUiHelper.lerpBetween(p.textPrimary, p.textOnAccent, hudBtnHoverAnim));
 
         int pfxBtnW = 72;
         int pfxBtnX = hudBtnX - pfxBtnW - 6;
         boolean hoverPfx = mouseX >= pfxBtnX && mouseX <= pfxBtnX + pfxBtnW && mouseY >= hudBtnY && mouseY <= hudBtnY + hudBtnH;
-        RenderUtils.drawFlatCard(context, pfxBtnX, hudBtnY, pfxBtnW, hudBtnH,
-                hoverPfx ? p.accentBg : p.cardHeaderBg, hoverPfx ? p.borderActive : p.border);
-        ClickGuiUiHelper.drawCenteredText(context, tr, PFX_BTN_TEXT, pfxBtnX + pfxBtnW / 2, hudBtnY + 6,
-                hoverPfx ? p.textOnAccent : p.textPrimary);
+        pfxBtnHoverAnim = AnimationUtil.deltaLerp(pfxBtnHoverAnim, hoverPfx ? 1.0f : 0.0f, 16.0f, deltaSec);
+        int pfxY = Math.round(hudBtnY - pfxBtnHoverAnim);
+        RenderUtils.drawFlatCard(context, pfxBtnX, pfxY, pfxBtnW, hudBtnH,
+                ClickGuiUiHelper.lerpBetween(p.cardHeaderBg, p.accentBg, pfxBtnHoverAnim),
+                ClickGuiUiHelper.lerpBetween(p.border, p.borderActive, pfxBtnHoverAnim));
+        ClickGuiUiHelper.drawCenteredText(context, tr, PFX_BTN_TEXT, pfxBtnX + pfxBtnW / 2, pfxY + 6,
+                ClickGuiUiHelper.lerpBetween(p.textPrimary, p.textOnAccent, pfxBtnHoverAnim));
 
         int badgeW = updateOverlay.getBadgeWidth(tr);
         int badgeX = pfxBtnX - badgeW - 6;
-        int subX = titleX2 + tr.getWidth(HEADER_TITLE_SUFFIX) + 6;
+        int subX = titleX2 + ArkionFont.width(tr, HEADER_TITLE_SUFFIX) + 6;
         if (badgeW == 0 || badgeX >= subX + 125) {
             ClickGuiUiHelper.drawText(context, tr, HEADER_SUB_PREFIX, subX, guiY + 15, p.textSecondary);
-            int authorX = subX + tr.getWidth(HEADER_SUB_PREFIX);
-            if (p.darkTheme) {
-                RenderUtils.drawMonochromeShimmer(context, tr, HEADER_SUB_AUTHOR, authorX, guiY + 15, alpha);
-            } else {
-                ClickGuiUiHelper.drawText(context, tr, HEADER_SUB_AUTHOR, authorX, guiY + 15, p.textSecondary);
-            }
+            int authorX = subX + ArkionFont.width(tr, HEADER_SUB_PREFIX);
+            ClickGuiUiHelper.drawText(context, tr, HEADER_SUB_AUTHOR, authorX, guiY + 15, p.textSecondary);
         }
         if (badgeW > 0) {
             updateOverlay.renderBadge(context, tr, badgeX, hudBtnY, badgeW, hudBtnH, mouseX, mouseY);
         }
 
-        // Левый сайдбар категорий
-        int sidebarW = 136;
-        int contentY = guiY + headerBarH;
-        context.fill(guiX + 1, contentY, guiX + sidebarW, guiY + guiH - 1, p.sidebarBg);
-        context.fill(guiX + sidebarW - 1, contentY, guiX + sidebarW, guiY + guiH - 1, p.border);
+        // Сайдбар категорий (полупрозрачный поверх фона, с плавно скользящей подсветкой)
+        int sidebarX = guiX;
+        context.fill(sidebarX + 1, contentY, sidebarX + sidebarW, contentBottom, p.sidebarBg);
+        context.fill(sidebarX + sidebarW - 1, contentY, sidebarX + sidebarW, contentBottom, p.border);
 
-        int catY = contentY + 10;
         int catH = 26;
+        int catBaseY = contentY + 10;
+        int targetCatOffset = selectedCategory.ordinal() * (catH + 4);
+        if (animatedCategoryOffset < 0.0f) {
+            animatedCategoryOffset = targetCatOffset;
+        } else {
+            animatedCategoryOffset = AnimationUtil.deltaLerp(animatedCategoryOffset, targetCatOffset, 18.0f, deltaSec);
+        }
+        int indicatorY = catBaseY + Math.round(animatedCategoryOffset);
+        context.fill(sidebarX + 8, indicatorY, sidebarX + sidebarW - 8, indicatorY + catH, p.cardHeaderBg);
+        context.fill(sidebarX + 8, indicatorY + 4, sidebarX + 10, indicatorY + catH - 4, p.accentBg);
+
+        int catY = catBaseY;
         for (Category cat : Category.values()) {
             boolean isSelected = cat == selectedCategory;
-            boolean hovered = mouseX >= guiX + 8 && mouseX <= guiX + sidebarW - 8 && mouseY >= catY && mouseY <= catY + catH;
+            boolean hovered = mouseX >= sidebarX + 8 && mouseX <= sidebarX + sidebarW - 8 && mouseY >= catY && mouseY <= catY + catH;
+            float hovAnim = categoryHoverAnims.getOrDefault(cat, 0.0f);
+            hovAnim = AnimationUtil.deltaLerp(hovAnim, (!isSelected && hovered) ? 1.0f : 0.0f, 16.0f, deltaSec);
+            categoryHoverAnims.put(cat, hovAnim);
 
-            if (isSelected) {
-                context.fill(guiX + 8, catY, guiX + sidebarW - 8, catY + catH, p.cardHeaderBg);
-                context.fill(guiX + 8, catY + 4, guiX + 10, catY + catH - 4, p.accentBg);
-            } else if (hovered) {
-                context.fill(guiX + 8, catY, guiX + sidebarW - 8, catY + catH, p.cardHeaderHoverBg);
+            if (!isSelected && hovAnim > 0.02f) {
+                int hovBg = RenderUtils.multiplyAlpha(p.cardHeaderHoverBg, hovAnim);
+                context.fill(sidebarX + 8, catY, sidebarX + sidebarW - 8, catY + catH, hovBg);
             }
 
-            int textColor = (isSelected || hovered) ? p.textPrimary : p.textSecondary;
+            int textColor = isSelected ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, hovAnim);
             String title = cat.getIcon() + "  " + cat.getDisplayName();
-            ClickGuiUiHelper.drawText(context, tr, title, guiX + 16, catY + 9, textColor);
+            ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, title, sidebarW - 22), sidebarX + 14, catY + 9, textColor);
             catY += catH + 4;
         }
 
         // Область карточек модулей
-        int areaX = guiX + sidebarW + 10;
+        tabFadeAnim = AnimationUtil.deltaLerp(tabFadeAnim, 1.0f, 16.0f, deltaSec);
+        int areaX = sidebarX + sidebarW + 10;
         int areaY = contentY + 10;
         int areaW = guiW - sidebarW - 22;
         int areaBottom = guiY + guiH - 10;
@@ -265,9 +356,11 @@ public class EclipseClickGui extends Screen {
         if (totalHeight > 0) totalHeight -= CARD_GAP;
         maxScroll = Math.max(0, totalHeight - viewportH);
         scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset));
+        smoothScroll = AnimationUtil.deltaLerp(smoothScroll, scrollOffset, 20.0f, deltaSec);
+        if (Math.abs(smoothScroll - scrollOffset) < 0.4f) smoothScroll = scrollOffset;
 
         context.enableScissor(areaX - 1, areaY, areaX + areaW + 6, areaBottom);
-        int curY = areaY - scrollOffset;
+        int curY = areaY - Math.round(smoothScroll);
 
         for (Module m : moduleList) {
             float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
@@ -281,7 +374,7 @@ public class EclipseClickGui extends Screen {
 
             if (curY + totalCardH >= areaY && curY <= areaBottom) {
                 renderModuleAccordion(context, tr, p, m, areaX, curY, areaW, bodyH, bodyTargetH,
-                        hasSettings, isExpanded, expAnim, togAnim, areaY, areaBottom, mouseX, mouseY);
+                        hasSettings, isExpanded, expAnim, togAnim, areaY, areaBottom, mouseX, mouseY, deltaSec);
             }
 
             curY += totalCardH + CARD_GAP;
@@ -293,7 +386,7 @@ public class EclipseClickGui extends Screen {
             int barX = areaX + areaW + 3;
             context.fill(barX, areaY, barX + 3, areaBottom, p.trackBg);
             int thumbH = Math.max(20, Math.round((float) viewportH / (float) totalHeight * viewportH));
-            int thumbY = areaY + Math.round(((float) scrollOffset / (float) maxScroll) * (viewportH - thumbH));
+            int thumbY = areaY + Math.round((smoothScroll / (float) maxScroll) * (viewportH - thumbH));
             context.fill(barX, thumbY, barX + 3, thumbY + thumbH, p.textSecondary);
         }
     }
@@ -302,15 +395,19 @@ public class EclipseClickGui extends Screen {
             DrawContext context, TextRenderer tr, ClickGuiUiHelper.Palette p, Module m,
             int cardX, int cardY, int cardW, int bodyH, int bodyTargetH,
             boolean hasSettings, boolean isExpanded, float expAnim, float togAnim,
-            int clipTop, int clipBottom, int mouseX, int mouseY
+            int clipTop, int clipBottom, int mouseX, int mouseY, float deltaSec
     ) {
         int totalH = HEADER_H + bodyH;
         boolean headerHover = mouseY >= clipTop && mouseY <= clipBottom
                 && mouseX >= cardX && mouseX <= cardX + cardW
                 && mouseY >= cardY && mouseY < cardY + HEADER_H;
+        float hoverAnim = moduleHoverAnims.getOrDefault(m, 0.0f);
+        hoverAnim = AnimationUtil.deltaLerp(hoverAnim, headerHover ? 1.0f : 0.0f, 16.0f, deltaSec);
+        moduleHoverAnims.put(m, hoverAnim);
 
-        int headerBg = headerHover ? p.cardHeaderHoverBg : p.cardHeaderBg;
-        int cardBorder = (m.isEnabled() || headerHover || isExpanded) ? p.borderActive : p.border;
+        int headerBg = ClickGuiUiHelper.lerpBetween(p.cardHeaderBg, p.cardHeaderHoverBg, hoverAnim);
+        float borderMix = Math.max(Math.max(togAnim, hoverAnim), expAnim);
+        int cardBorder = ClickGuiUiHelper.lerpBetween(p.border, p.borderActive, borderMix);
 
         // Шапка (верхний слой)
         context.fill(cardX + 1, cardY + 1, cardX + cardW - 1, cardY + HEADER_H, headerBg);
@@ -326,7 +423,8 @@ public class EclipseClickGui extends Screen {
         int textMaxW = Math.max(40, leftLimitX - (cardX + 10));
 
         // Название и одна короткая строка описания
-        int nameCol = m.isEnabled() ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.45f);
+        int inactiveCol = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.45f);
+        int nameCol = ClickGuiUiHelper.lerpBetween(inactiveCol, p.textPrimary, Math.max(togAnim, hoverAnim * 0.5f));
         ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, m.getName(), textMaxW),
                 cardX + 10, cardY + 7, nameCol);
         ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, m.getDescription(), textMaxW),
@@ -334,7 +432,7 @@ public class EclipseClickGui extends Screen {
 
         if (hasSettings) {
             String arrow = isExpanded ? "▾" : "▸";
-            int arrowCol = (headerHover || isExpanded) ? p.textPrimary : p.textSecondary;
+            int arrowCol = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, Math.max(hoverAnim, expAnim));
             ClickGuiUiHelper.drawText(context, tr, arrow, bindX - 13, cardY + 14, arrowCol);
         }
 
@@ -362,7 +460,7 @@ public class EclipseClickGui extends Screen {
             int scBot = Math.min(clipBottom, bodyBottom);
             if (scBot > scTop) {
                 context.enableScissor(cardX + 1, scTop, cardX + cardW - 1, scBot);
-                renderAccordionSettings(context, tr, p, m, cardX, bodyTop, cardW, mouseX, mouseY);
+                renderAccordionSettings(context, tr, p, m, cardX, bodyTop, cardW, mouseX, mouseY, deltaSec);
                 context.disableScissor();
             }
         }
@@ -373,7 +471,7 @@ public class EclipseClickGui extends Screen {
 
     private void renderAccordionSettings(
             DrawContext context, TextRenderer tr, ClickGuiUiHelper.Palette p, Module m,
-            int cardX, int bodyTop, int cardW, int mouseX, int mouseY
+            int cardX, int bodyTop, int cardW, int mouseX, int mouseY, float deltaSec
     ) {
         int innerW = cardW - INNER_PAD_X * 2;
         int colW = (innerW - COL_GAP) / 2;
@@ -398,7 +496,7 @@ public class EclipseClickGui extends Screen {
             } else {
                 int cellX = cardX + INNER_PAD_X + col * (colW + COL_GAP);
                 boolean cellHover = mouseX >= cellX && mouseX <= cellX + colW && mouseY >= curY && mouseY <= curY + CELL_H;
-                renderSettingCell(context, tr, p, s, cellX, curY, colW, dimmed, cellHover);
+                renderSettingCell(context, tr, p, s, cellX, curY, colW, dimmed, cellHover, deltaSec);
 
                 col++;
                 if (col >= 2) {
@@ -411,22 +509,36 @@ public class EclipseClickGui extends Screen {
 
     private void renderSettingCell(
             DrawContext context, TextRenderer tr, ClickGuiUiHelper.Palette p, Setting<?> s,
-            int x, int y, int w, boolean dimmed, boolean hovered
+            int x, int y, int w, boolean dimmed, boolean hovered, float deltaSec
     ) {
+        float hovAnim = settingHoverAnims.getOrDefault(s, 0.0f);
+        hovAnim = AnimationUtil.deltaLerp(hovAnim, hovered ? 1.0f : 0.0f, 16.0f, deltaSec);
+        settingHoverAnims.put(s, hovAnim);
+
         if (s instanceof NumberSetting ns) {
-            float pct = ns.getMax() > ns.getMin()
+            float targetPct = ns.getMax() > ns.getMin()
                     ? (float) ((ns.getValue() - ns.getMin()) / (ns.getMax() - ns.getMin()))
                     : 0.0f;
+            float smoothPct = settingAnims.getOrDefault(s, targetPct);
+            smoothPct = AnimationUtil.deltaLerp(smoothPct, targetPct, 20.0f, deltaSec);
+            settingAnims.put(s, smoothPct);
+
             Text valText = ClickGuiUiHelper.getCachedFormattedValue(ns);
-            String label = ClickGuiUiHelper.trimToWidth(tr, ns.getName(), w - tr.getWidth(valText) - 6);
-            ClickGuiUiHelper.drawCompactSliderCell(context, tr, p, x, y, w, label, valText, pct, dimmed, hovered);
+            String label = ClickGuiUiHelper.trimToWidth(tr, ns.getName(), w - ArkionFont.width(tr, valText) - 6);
+            ClickGuiUiHelper.drawCompactSliderCell(context, tr, p, x, y, w, label, valText, smoothPct, dimmed, hovAnim);
         } else if (s instanceof BooleanSetting bs) {
-            int labelCol = dimmed ? p.textMuted : (hovered ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+            float smoothToggle = settingAnims.getOrDefault(s, bs.isEnabled() ? 1.0f : 0.0f);
+            smoothToggle = AnimationUtil.deltaLerp(smoothToggle, bs.isEnabled() ? 1.0f : 0.0f, 18.0f, deltaSec);
+            settingAnims.put(s, smoothToggle);
+
+            int baseCol = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f);
+            int labelCol = dimmed ? p.textMuted : ClickGuiUiHelper.lerpBetween(baseCol, p.textPrimary, hovAnim);
             String label = ClickGuiUiHelper.trimToWidth(tr, bs.getName(), w - 28);
             ClickGuiUiHelper.drawText(context, tr, label, x, y + 8, labelCol);
-            ClickGuiUiHelper.drawMiniToggle(context, p, x + w - 22, y + 6, bs.isEnabled(), dimmed);
+            ClickGuiUiHelper.drawMiniToggle(context, p, x + w - 22, y + 6, smoothToggle, dimmed);
         } else if (s instanceof ColorSetting cs) {
-            int labelCol = dimmed ? p.textMuted : (hovered ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+            int baseCol = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f);
+            int labelCol = dimmed ? p.textMuted : ClickGuiUiHelper.lerpBetween(baseCol, p.textPrimary, hovAnim);
             ClickGuiUiHelper.drawText(context, tr, ClickGuiUiHelper.trimToWidth(tr, cs.getName(), w - 24), x, y + 8, labelCol);
             int swatchCol = dimmed ? ClickGuiUiHelper.lerpBetween(p.cardBodyBg, cs.getColor() | 0xFF000000, 0.5f) : (cs.getColor() | 0xFF000000);
             RenderUtils.drawFlatCard(context, x + w - 18, y + 6, 18, 12, swatchCol, dimmed ? p.border : p.borderActive);
@@ -498,10 +610,8 @@ public class EclipseClickGui extends Screen {
     }
 
     private void clampScrollImmediate() {
-        int headerBarH = 38;
-        int sidebarW = 136;
         int areaW = guiW - sidebarW - 22;
-        int viewportH = (guiY + guiH - 10) - (guiY + headerBarH + 10);
+        int viewportH = (guiY + guiH - 10) - (guiY + HEADER_BAR_H + 10);
         List<Module> list = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
         int total = 0;
         for (Module m : list) {
@@ -525,9 +635,9 @@ public class EclipseClickGui extends Screen {
             return true;
         }
 
-        int headerBarH = 38;
-        int sidebarW = 136;
-        int areaX = guiX + sidebarW + 10;
+        int headerBarH = HEADER_BAR_H;
+        int sidebarX = guiX;
+        int areaX = sidebarX + sidebarW + 10;
         int areaY = guiY + headerBarH + 10;
         int areaW = guiW - sidebarW - 22;
         int areaBottom = guiY + guiH - 10;
@@ -568,13 +678,14 @@ public class EclipseClickGui extends Screen {
                 return true;
             }
 
-            // Категории слева
+            // Категории
             int catY = guiY + headerBarH + 10;
             int catH = 26;
             for (Category cat : Category.values()) {
-                if (mouseX >= guiX + 8 && mouseX <= guiX + sidebarW - 8 && mouseY >= catY && mouseY <= catY + catH) {
+                if (mouseX >= sidebarX + 8 && mouseX <= sidebarX + sidebarW - 8 && mouseY >= catY && mouseY <= catY + catH) {
                     selectedCategory = cat;
                     scrollOffset = 0;
+                    smoothScroll = 0.0f;
                     clampScrollImmediate();
                     return true;
                 }
@@ -584,7 +695,7 @@ public class EclipseClickGui extends Screen {
             // Карточки модулей и 2-колоночные поднастройки
             if (mouseY >= areaY && mouseY <= areaBottom && mouseX >= areaX && mouseX <= areaX + areaW) {
                 List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
-                int curY = areaY - scrollOffset;
+                int curY = areaY - Math.round(smoothScroll);
 
                 for (Module m : moduleList) {
                     float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
@@ -627,7 +738,7 @@ public class EclipseClickGui extends Screen {
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             if (mouseY >= areaY && mouseY <= areaBottom && mouseX >= areaX && mouseX <= areaX + areaW) {
                 List<Module> moduleList = ModuleManager.getInstance().getModulesByCategory(selectedCategory);
-                int curY = areaY - scrollOffset;
+                int curY = areaY - Math.round(smoothScroll);
                 for (Module m : moduleList) {
                     float expAnim = moduleExpandAnims.getOrDefault(m, 0.0f);
                     boolean hasSettings = hasVisibleSettings(m);
@@ -672,7 +783,7 @@ public class EclipseClickGui extends Screen {
                     int barW;
                     int barX;
                     if (label != null && !label.isEmpty() && tr != null) {
-                        int labelW = tr.getWidth(label) + 10;
+                        int labelW = ArkionFont.width(tr, label) + 10;
                         int minBarW = Math.min(innerW - labelW, Math.max(120, opts.length * 56));
                         barW = Math.max(96, Math.min(innerW - labelW, Math.max(minBarW, (int) (innerW * 0.56f))));
                         barX = rowX + innerW - barW;

@@ -34,7 +34,7 @@ public class CustomInventoryModule extends Module {
     );
 
     public CustomInventoryModule() {
-        super("CustomInventory", "Перерисовывает инвентарь, сундуки и подсказки в стиле Eclipse", Category.HUD_OVERLAYS, 0, false);
+        super("CustomInventory", "Перерисовывает инвентарь, сундуки и подсказки в стиле Arkion", Category.HUD_OVERLAYS, 0, false);
         addSetting(inventory);
         addSetting(containers);
         addSetting(tooltips);

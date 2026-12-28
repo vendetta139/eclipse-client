@@ -110,24 +110,24 @@ public final class ClickGuiUiHelper {
 
     public static void drawText(DrawContext context, TextRenderer tr, String text, int x, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        context.drawText(tr, text, x, y, color, shouldDrawShadow(color));
+        ArkionFont.draw(context, tr, text, x, y, color, shouldDrawShadow(color));
     }
 
     public static void drawText(DrawContext context, TextRenderer tr, Text text, int x, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        context.drawText(tr, text, x, y, color, shouldDrawShadow(color));
+        ArkionFont.draw(context, tr, text, x, y, color, shouldDrawShadow(color));
     }
 
     public static void drawCenteredText(DrawContext context, TextRenderer tr, String text, int centerX, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        int w = tr.getWidth(text);
-        context.drawText(tr, text, centerX - w / 2, y, color, shouldDrawShadow(color));
+        int w = ArkionFont.width(tr, text);
+        ArkionFont.draw(context, tr, text, centerX - w / 2, y, color, shouldDrawShadow(color));
     }
 
     public static void drawCenteredText(DrawContext context, TextRenderer tr, Text text, int centerX, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        int w = tr.getWidth(text);
-        context.drawText(tr, text, centerX - w / 2, y, color, shouldDrawShadow(color));
+        int w = ArkionFont.width(tr, text);
+        ArkionFont.draw(context, tr, text, centerX - w / 2, y, color, shouldDrawShadow(color));
     }
 
     private static boolean shouldDrawShadow(int color) {
@@ -142,10 +142,7 @@ public final class ClickGuiUiHelper {
     }
 
     public static String trimToWidth(TextRenderer tr, String text, int maxWidth) {
-        if (text == null || tr == null || maxWidth <= 8) return "";
-        if (tr.getWidth(text) <= maxWidth) return text;
-        String clipped = tr.trimToWidth(text, Math.max(4, maxWidth - tr.getWidth("...")));
-        return clipped + "...";
+        return ArkionFont.trimToWidth(tr, text, maxWidth);
     }
 
     /**
@@ -231,16 +228,22 @@ public final class ClickGuiUiHelper {
     }
 
     public static void drawMiniToggle(DrawContext context, Palette p, int x, int y, boolean on, boolean dimmed) {
+        drawMiniToggle(context, p, x, y, on ? 1.0f : 0.0f, dimmed);
+    }
+
+    public static void drawMiniToggle(DrawContext context, Palette p, int x, int y, float anim, boolean dimmed) {
         int w = 22;
         int h = 11;
+        float t = MathHelper.clamp(anim, 0.0f, 1.0f);
         int offBg = p.trackBg;
         int onBg = dimmed ? lerpBetween(p.cardBodyBg, p.accentBg, 0.45f) : p.accentBg;
-        int bg = on ? onBg : offBg;
-        int border = on ? (dimmed ? p.border : p.borderActive) : p.border;
+        int bg = lerpBetween(offBg, onBg, t);
+        int border = lerpBetween(p.border, dimmed ? p.border : p.borderActive, t);
         RenderUtils.drawFlatCard(context, x, y, w, h, bg, border);
         int knobSize = 7;
-        int knobX = on ? (x + w - knobSize - 2) : (x + 2);
-        int knobCol = on ? p.textOnAccent : (dimmed ? p.textMuted : p.textSecondary);
+        int knobX = Math.round(x + 2 + t * (w - knobSize - 4));
+        int offKnob = dimmed ? p.textMuted : p.textSecondary;
+        int knobCol = lerpBetween(offKnob, p.textOnAccent, t);
         context.fill(knobX, y + 2, knobX + knobSize, y + 2 + knobSize, knobCol);
     }
 
@@ -248,7 +251,16 @@ public final class ClickGuiUiHelper {
             DrawContext context, TextRenderer tr, Palette p,
             int x, int y, int w, String label, Text valueText, float pct, boolean dimmed, boolean hovered
     ) {
-        int labelCol = dimmed ? p.textMuted : (hovered ? p.textPrimary : lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+        drawCompactSliderCell(context, tr, p, x, y, w, label, valueText, pct, dimmed, hovered ? 1.0f : 0.0f);
+    }
+
+    public static void drawCompactSliderCell(
+            DrawContext context, TextRenderer tr, Palette p,
+            int x, int y, int w, String label, Text valueText, float pct, boolean dimmed, float hoverAnim
+    ) {
+        float h = MathHelper.clamp(hoverAnim, 0.0f, 1.0f);
+        int baseLabel = lerpBetween(p.textSecondary, p.textPrimary, 0.72f);
+        int labelCol = dimmed ? p.textMuted : lerpBetween(baseLabel, p.textPrimary, h);
         int valCol = dimmed ? p.textMuted : p.textPrimary;
 
         drawText(context, tr, label, x, y + 2, labelCol);
@@ -267,7 +279,7 @@ public final class ClickGuiUiHelper {
         }
 
         int knobX = MathHelper.clamp(x + fillW - 2, x, x + w - 4);
-        int knobH = hovered ? 8 : 6;
+        int knobH = h > 0.45f ? 8 : 6;
         int knobTop = trackY + 1 - knobH / 2;
         context.fill(knobX, knobTop, knobX + 4, knobTop + knobH, activeFill);
     }
@@ -282,7 +294,7 @@ public final class ClickGuiUiHelper {
 
         if (label != null && !label.isEmpty()) {
             drawText(context, tr, label, x, y + 5, labelCol);
-            int labelW = tr.getWidth(label) + 10;
+            int labelW = ArkionFont.width(tr, label) + 10;
             int minBarW = Math.min(w - labelW, Math.max(120, options.length * 56));
             barW = Math.max(96, Math.min(w - labelW, Math.max(minBarW, (int) (w * 0.56f))));
             barX = x + w - barW;
@@ -308,7 +320,7 @@ public final class ClickGuiUiHelper {
                 int selBg = dimmed ? lerpBetween(p.segBg, p.accentBg, 0.45f) : p.accentBg;
                 int selTxt = dimmed ? p.textPrimary : p.textOnAccent;
                 context.fill(segX, barY + 1, segNextX, barY + barH - 1, selBg);
-                context.drawText(tr, options[i], segX + (segW - tr.getWidth(options[i])) / 2, barY + 4, selTxt, false);
+                ArkionFont.draw(context, tr, options[i], segX + (segW - ArkionFont.width(tr, options[i])) / 2, barY + 4, selTxt, false);
             } else {
                 if (hov) {
                     context.fill(segX, barY + 1, segNextX, barY + barH - 1, p.cardHeaderHoverBg);

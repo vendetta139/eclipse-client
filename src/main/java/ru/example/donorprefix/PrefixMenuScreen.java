@@ -14,6 +14,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 import ru.example.donorprefix.gui.AnimationUtil;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.ClickGuiUiHelper;
 import ru.example.donorprefix.gui.ColorPickerModal;
 import ru.example.donorprefix.gui.EclipseColors;
@@ -85,6 +86,8 @@ public class PrefixMenuScreen extends Screen {
     // Анимации тумблеров (key -> progress 0..1)
     private final Map<String, Float> toggleAnimMap = new HashMap<>();
     private final Map<String, Float> sliderAnimMap = new HashMap<>();
+    private final Map<String, Float> rowHoverAnimMap = new HashMap<>();
+    private final Map<String, Float> mainToggleAnimMap = new HashMap<>();
     private long lastScreenRenderTime = 0;
     private float screenDeltaSec = 0.016f;
     private float animationTime = 0f;
@@ -199,7 +202,7 @@ public class PrefixMenuScreen extends Screen {
     }
 
     public PrefixMenuScreen(ClientPrefixConfig config, VisualConfig visualConfig) {
-        super(Text.literal("Eclipse Client Menu"));
+        super(Text.literal("ARKION Menu"));
         this.config = config != null ? config : ClientPrefixConfig.loadOrCreate();
         this.visualConfig = visualConfig != null ? visualConfig : VisualConfig.getInstance();
         for (ScreenTab tab : ScreenTab.values()) {
@@ -947,7 +950,7 @@ public class PrefixMenuScreen extends Screen {
                 });
 
         addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventory", "Кастомный инвентарь",
-                "Перерисовывает инвентарь, сундуки и подсказки в стиле Eclipse",
+                "Перерисовывает инвентарь, сундуки и подсказки в стиле Arkion",
                 () -> visualConfig.customInventory, v -> visualConfig.customInventory = v);
 
         addSetting(ScreenTab.THEME, RowType.TOGGLE, "customInventoryScreen", "Инвентарь",
@@ -1251,11 +1254,12 @@ public class PrefixMenuScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         if (context == null) return;
         try {
-            float openProgress = getOpenProgress();
-            if (openProgress <= 0.001f && isClosing) {
+            float rawOpen = getOpenProgress();
+            if (rawOpen <= 0.001f && isClosing) {
                 this.close();
                 return;
             }
+            float openProgress = AnimationUtil.easeOutCubic(rawOpen);
 
             long now = System.currentTimeMillis();
             this.screenDeltaSec = lastScreenRenderTime > 0 ? (now - lastScreenRenderTime) / 1000.0f : 0.016f;
@@ -1270,35 +1274,55 @@ public class PrefixMenuScreen extends Screen {
             // Обработка кликов мыши на уровне железа (гарантия 100% отклика в любых средах и лоадерах)
             handleHardwareMouse(mouseX, mouseY);
 
-            // 1. Отрисовка главного окна (Dark Obsidian Glassmorphism)
-            try {
-                renderMainDialog(context, openProgress);
-            } catch (Throwable ignored) {}
+            org.joml.Matrix3x2fStack matrices = context.getMatrices();
+            boolean dialogPushed = false;
+            if (matrices != null && openProgress < 0.999f) {
+                float scale = 0.96f + 0.04f * openProgress;
+                float slideY = (1.0f - openProgress) * 10.0f;
+                float cx = dialogLeft + dialogWidth * 0.5f;
+                float cy = dialogTop + dialogHeight * 0.5f;
+                matrices.pushMatrix();
+                matrices.translate(cx, cy + slideY);
+                matrices.scale(scale, scale);
+                matrices.translate(-cx, -cy);
+                dialogPushed = true;
+            }
 
-            // 2. Сайдбар
             try {
-                renderSidebar(context, openProgress);
-            } catch (Throwable ignored) {}
+                // 1. Отрисовка главного окна (Dark Obsidian Glassmorphism)
+                try {
+                    renderMainDialog(context, openProgress);
+                } catch (Throwable ignored) {}
 
-            // 3. Шапка (Header)
-            try {
-                renderHeader(context, openProgress);
-            } catch (Throwable ignored) {}
+                // 2. Сайдбар
+                try {
+                    renderSidebar(context, openProgress);
+                } catch (Throwable ignored) {}
 
-            // 4. Контент выбранной вкладки с Scissor Clipping
-            try {
-                renderTabContent(context, mouseX, mouseY, openProgress);
-            } catch (Throwable ignored) {}
+                // 3. Шапка (Header)
+                try {
+                    renderHeader(context, openProgress);
+                } catch (Throwable ignored) {}
 
-            // 5. Стандартные дочерние виджеты (кнопки вкладок, поля ввода)
-            try {
-                super.render(context, mouseX, mouseY, delta);
-            } catch (Throwable ignored) {}
+                // 4. Контент выбранной вкладки с Scissor Clipping
+                try {
+                    renderTabContent(context, mouseX, mouseY, openProgress);
+                } catch (Throwable ignored) {}
 
-            // 6. Скроллбар
-            try {
-                renderScrollbar(context, openProgress);
-            } catch (Throwable ignored) {}
+                // 5. Стандартные дочерние виджеты (кнопки вкладок, поля ввода)
+                try {
+                    super.render(context, mouseX, mouseY, delta);
+                } catch (Throwable ignored) {}
+
+                // 6. Скроллбар
+                try {
+                    renderScrollbar(context, openProgress);
+                } catch (Throwable ignored) {}
+            } finally {
+                if (dialogPushed) {
+                    matrices.popMatrix();
+                }
+            }
 
             // 7. Модальная палитра выбора цвета (поверх всех слоев)
             if (colorPicker != null && colorPicker.isVisible()) {
@@ -1369,21 +1393,17 @@ public class PrefixMenuScreen extends Screen {
             EclipseTheme.drawEclipseBadge(context, badgeX, badgeY, badgeSize, alpha, this.animationTime);
 
             int textX = badgeX + badgeSize + 8;
-            MutableText logoText = Text.literal("ECLIPSE").formatted(Formatting.BOLD);
+            MutableText logoText = Text.literal("ARKION").formatted(Formatting.BOLD);
             ClickGuiUiHelper.drawText(context, this.textRenderer, logoText, textX, dialogTop + 10,
                     RenderUtils.multiplyAlpha(p.textPrimary, alpha));
 
-            int eclipseWidth = this.textRenderer != null ? this.textRenderer.getWidth(logoText) : 48;
-            ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal("CLIENT"),
+            int eclipseWidth = this.textRenderer != null ? ArkionFont.width(this.textRenderer, logoText) : 48;
+            ClickGuiUiHelper.drawText(context, this.textRenderer, Text.literal("1.21.11"),
                     textX + eclipseWidth + 6, dialogTop + 10, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
 
             int subY = dialogTop + 22;
-            if (p.darkTheme) {
-                RenderUtils.drawMonochromeShimmer(context, this.textRenderer, "by alone.vendetta", textX, subY, alpha);
-            } else {
-                ClickGuiUiHelper.drawText(context, this.textRenderer, "by alone.vendetta", textX, subY,
-                        RenderUtils.multiplyAlpha(p.textSecondary, alpha));
-            }
+            ClickGuiUiHelper.drawText(context, this.textRenderer, "by alone.vendetta", textX, subY,
+                    RenderUtils.multiplyAlpha(p.textSecondary, alpha));
 
             context.fill(dialogLeft + 1, dialogTop + 38, dialogLeft + dialogWidth - 1, dialogTop + 39,
                     RenderUtils.multiplyAlpha(p.border, alpha));
@@ -1392,7 +1412,7 @@ public class PrefixMenuScreen extends Screen {
             int metricsX = dialogLeft + sidebarWidth + 205;
             ClickGuiUiHelper.drawText(context, this.textRenderer, "• ",
                     metricsX, dialogTop + 16, RenderUtils.multiplyAlpha(p.textPrimary, alpha));
-            int dotW = this.textRenderer != null ? this.textRenderer.getWidth("• ") : 6;
+            int dotW = this.textRenderer != null ? ArkionFont.width(this.textRenderer, "• ") : 6;
             ClickGuiUiHelper.drawText(context, this.textRenderer, fps + " FPS",
                     metricsX + dotW, dialogTop + 16, RenderUtils.multiplyAlpha(p.textSecondary, alpha));
         } catch (Throwable ignored) {}
@@ -1530,20 +1550,39 @@ public class PrefixMenuScreen extends Screen {
 
             boolean hasChildren = hasVisibleChildren(r);
             boolean exp = hasChildren && Boolean.TRUE.equals(expandedAccordions.get(r.key));
+            float expAnim = accordionExpandAnims.getOrDefault(r.key, exp ? 1.0f : 0.0f);
             int bodyH = Math.max(0, r.bodyBottomY - (r.y + r.height));
             int totalH = r.height + bodyH;
             boolean headerHover = mouseX >= r.x && mouseX <= r.x + r.width && mouseY >= r.y && mouseY <= r.y + r.height;
             boolean activeMod = (r.type != RowType.TOGGLE || r.toggleGetter == null || Boolean.TRUE.equals(r.toggleGetter.get()));
 
-            int headerBg = RenderUtils.multiplyAlpha(headerHover ? p.cardHeaderHoverBg : p.cardHeaderBg, alpha);
-            int cardBorder = RenderUtils.multiplyAlpha((headerHover || exp || (r.type == RowType.TOGGLE && activeMod)) ? p.borderActive : p.border, alpha);
+            float rowHoverAnim = rowHoverAnimMap.getOrDefault(r.key, 0.0f);
+            rowHoverAnim = AnimationUtil.deltaLerp(rowHoverAnim, headerHover ? 1.0f : 0.0f, 16.0f, screenDeltaSec);
+            rowHoverAnimMap.put(r.key, rowHoverAnim);
+
+            float actAnim = r.type == RowType.TOGGLE
+                    ? mainToggleAnimMap.getOrDefault(r.key, activeMod ? 1.0f : 0.0f)
+                    : 0.0f;
+            if (r.type == RowType.TOGGLE) {
+                actAnim = AnimationUtil.deltaLerp(actAnim, activeMod ? 1.0f : 0.0f, 16.0f, screenDeltaSec);
+                mainToggleAnimMap.put(r.key, actAnim);
+            }
+
+            int headerBg = RenderUtils.multiplyAlpha(ClickGuiUiHelper.lerpBetween(p.cardHeaderBg, p.cardHeaderHoverBg, rowHoverAnim), alpha);
+            float borderMix = Math.max(Math.max(rowHoverAnim, expAnim), actAnim);
+            int cardBorder = RenderUtils.multiplyAlpha(ClickGuiUiHelper.lerpBetween(p.border, p.borderActive, borderMix), alpha);
 
             context.fill(r.x + 1, r.y + 1, r.x + r.width - 1, r.y + r.height, headerBg);
 
             int rightReserved = hasChildren ? 64 : (r.type == RowType.SEGMENTED ? (r.options != null ? r.options.length * 58 + 16 : 120) : (r.type == RowType.SLIDER ? 170 : 54));
             int maxTextW = Math.max(60, r.width - rightReserved - 16);
             int textY = r.y + (r.description != null ? 7 : 14);
-            int titleCol = RenderUtils.multiplyAlpha(activeMod ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.45f), alpha);
+            int inactiveTitle = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.45f);
+            int titleCol = RenderUtils.multiplyAlpha(
+                    r.type == RowType.TOGGLE
+                            ? ClickGuiUiHelper.lerpBetween(inactiveTitle, p.textPrimary, Math.max(actAnim, rowHoverAnim * 0.5f))
+                            : p.textPrimary,
+                    alpha);
             ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, r.title, maxTextW),
                     r.x + 10, textY, titleCol);
 
@@ -1554,7 +1593,7 @@ public class PrefixMenuScreen extends Screen {
 
             if (hasChildren) {
                 String arrow = exp ? "▾" : "▸";
-                int arrowCol = RenderUtils.multiplyAlpha((headerHover || exp) ? p.textPrimary : p.textSecondary, alpha);
+                int arrowCol = RenderUtils.multiplyAlpha(ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, Math.max(rowHoverAnim, expAnim)), alpha);
                 ClickGuiUiHelper.drawText(context, this.textRenderer, arrow, r.x + r.width - 52, r.y + 14, arrowCol);
             }
 
@@ -1586,20 +1625,33 @@ public class PrefixMenuScreen extends Screen {
 
     private void renderAccordionChildCell(DrawContext context, ClickGuiUiHelper.Palette p, SettingRow c, boolean dimmed, int mouseX, int mouseY) {
         boolean hov = mouseX >= c.x && mouseX <= c.x + c.width && mouseY >= c.y && mouseY <= c.y + c.height;
+        float hovAnim = rowHoverAnimMap.getOrDefault(c.key, 0.0f);
+        hovAnim = AnimationUtil.deltaLerp(hovAnim, hov ? 1.0f : 0.0f, 16.0f, screenDeltaSec);
+        rowHoverAnimMap.put(c.key, hovAnim);
+
         switch (c.type) {
             case TOGGLE -> {
                 boolean on = c.toggleGetter != null && Boolean.TRUE.equals(c.toggleGetter.get());
-                int labelCol = dimmed ? p.textMuted : (hov ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+                float tAnim = toggleAnimMap.getOrDefault(c.key, on ? 1.0f : 0.0f);
+                tAnim = AnimationUtil.deltaLerp(tAnim, on ? 1.0f : 0.0f, 18.0f, screenDeltaSec);
+                toggleAnimMap.put(c.key, tAnim);
+
+                int baseCol = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f);
+                int labelCol = dimmed ? p.textMuted : ClickGuiUiHelper.lerpBetween(baseCol, p.textPrimary, hovAnim);
                 ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - 28),
                         c.x, c.y + 8, labelCol);
-                ClickGuiUiHelper.drawMiniToggle(context, p, c.x + c.width - 22, c.y + 6, on, dimmed);
+                ClickGuiUiHelper.drawMiniToggle(context, p, c.x + c.width - 22, c.y + 6, tAnim, dimmed);
             }
             case SLIDER -> {
                 float val = c.sliderGetter != null ? c.sliderGetter.get() : 0f;
-                float pct = c.sliderMax > c.sliderMin ? (val - c.sliderMin) / (c.sliderMax - c.sliderMin) : 0f;
+                float targetPct = c.sliderMax > c.sliderMin ? (val - c.sliderMin) / (c.sliderMax - c.sliderMin) : 0f;
+                float smoothPct = sliderAnimMap.getOrDefault(c.key, targetPct);
+                smoothPct = AnimationUtil.deltaLerp(smoothPct, targetPct, 20.0f, screenDeltaSec);
+                sliderAnimMap.put(c.key, smoothPct);
+
                 Text valText = getCachedSettingSliderText(c, val);
                 String label = ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - this.textRenderer.getWidth(valText) - 6);
-                ClickGuiUiHelper.drawCompactSliderCell(context, this.textRenderer, p, c.x, c.y, c.width, label, valText, pct, dimmed, hov);
+                ClickGuiUiHelper.drawCompactSliderCell(context, this.textRenderer, p, c.x, c.y, c.width, label, valText, smoothPct, dimmed, hovAnim);
             }
             case SEGMENTED -> {
                 if (c.options != null && c.options.length > 0) {
@@ -1611,7 +1663,8 @@ public class PrefixMenuScreen extends Screen {
             case COLOR -> {
                 int col = c.colorGetter != null ? c.colorGetter.get() : 0xFFFFFFFF;
                 boolean rain = c.rainbowGetter != null && c.rainbowGetter.get();
-                int labelCol = dimmed ? p.textMuted : (hov ? p.textPrimary : ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f));
+                int baseCol = ClickGuiUiHelper.lerpBetween(p.textSecondary, p.textPrimary, 0.72f);
+                int labelCol = dimmed ? p.textMuted : ClickGuiUiHelper.lerpBetween(baseCol, p.textPrimary, hovAnim);
                 ClickGuiUiHelper.drawText(context, this.textRenderer, ClickGuiUiHelper.trimToWidth(this.textRenderer, c.title, c.width - 24),
                         c.x, c.y + 8, labelCol);
                 int swatchX = c.x + c.width - 20;
@@ -1767,8 +1820,8 @@ public class PrefixMenuScreen extends Screen {
 
                         RenderUtils.drawFlatCard(context, sx, ctrlY, segW, 16, sBg, sBorder);
                         if (isSel) {
-                            context.drawText(this.textRenderer, r.options[s],
-                                    sx + (segW - this.textRenderer.getWidth(r.options[s])) / 2, ctrlY + 4, sText, false);
+                            ArkionFont.draw(context, this.textRenderer, r.options[s],
+                                    sx + (segW - ArkionFont.width(this.textRenderer, r.options[s])) / 2, ctrlY + 4, sText, false);
                         } else {
                             ClickGuiUiHelper.drawCenteredText(context, this.textRenderer, r.options[s],
                                     sx + segW / 2, ctrlY + 4, sText);

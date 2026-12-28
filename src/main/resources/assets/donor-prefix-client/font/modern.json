@@ -5,19 +5,19 @@
       "id": "minecraft:include/space"
     },
     {
+      "type": "ttf",
+      "file": "donor-prefix-client:modern.ttf",
+      "shift": [0.0, 0.5],
+      "size": 10.0,
+      "oversample": 4.0
+    },
+    {
       "type": "reference",
       "id": "minecraft:include/default"
     },
     {
       "type": "reference",
       "id": "minecraft:include/unifont"
-    },
-    {
-      "type": "ttf",
-      "file": "donor-prefix-client:modern.ttf",
-      "shift": [0.0, 0.0],
-      "size": 11.0,
-      "oversample": 2.5
     }
   ]
 }

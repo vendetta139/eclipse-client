@@ -88,26 +88,28 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
         int w = this.getWidth();
         int h = this.getHeight();
 
-        boolean isEclipseBtn = this.getMessage().getString().contains("ECLIPSE");
+        boolean isEclipseBtn = this.getMessage().getString().contains("ARKION") || this.getMessage().getString().contains("ECLIPSE");
         boolean isFooterBtn = mc.currentScreen != null && y >= mc.currentScreen.height - 35;
 
-        boolean applyPressScale = eclipsePressAnim > 0.002f;
+        float hoverEased = AnimationUtil.easeOutCubic(eclipseHoverAnim);
+        boolean applyTransform = this.active && (eclipsePressAnim > 0.002f || hoverEased > 0.002f);
         Matrix3x2fStack matrices = context.getMatrices();
-        if (applyPressScale && matrices != null) {
-            float pressScale = 1.0f - 0.045f * eclipsePressAnim;
+        if (applyTransform && matrices != null) {
+            float pressScale = 1.0f - 0.035f * eclipsePressAnim;
+            float liftY = isFooterBtn ? -0.6f * hoverEased : (-1.4f * hoverEased + 1.0f * eclipsePressAnim);
             matrices.pushMatrix();
-            matrices.translate(x + w / 2.0f, y + h / 2.0f);
+            matrices.translate(x + w / 2.0f, y + h / 2.0f + liftY);
             matrices.scale(pressScale, pressScale);
             matrices.translate(-(x + w / 2.0f), -(y + h / 2.0f));
         }
 
         try {
             if (isFooterBtn) {
-                int bgCol = hovered ? EclipseColors.BG_HOVER : EclipseColors.BG_CARD;
-                int borderCol = hovered ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
+                int bgCol = AnimationUtil.lerpColor(EclipseColors.BG_CARD, EclipseColors.BG_HOVER, hoverEased);
+                int borderCol = AnimationUtil.lerpColor(EclipseColors.BORDER, EclipseColors.BORDER_ACTIVE, hoverEased);
                 RenderUtils.drawFlatCard(context, x, y, w, h, bgCol, borderCol);
 
-                int textColor = hovered ? EclipseColors.TEXT_PRIMARY : EclipseColors.TEXT_SECONDARY;
+                int textColor = AnimationUtil.lerpColor(EclipseColors.TEXT_SECONDARY, EclipseColors.TEXT_PRIMARY, hoverEased);
                 TextRenderer tr = mc.textRenderer;
                 if (tr != null) {
                     RenderUtils.drawCenteredTextWithShadow(context, tr, this.getMessage(), x + w / 2, y + (h - 8) / 2, textColor);
@@ -125,9 +127,9 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
                 textColor = EclipseColors.TEXT_DISABLED;
                 RenderUtils.drawFlatCard(context, x, y, w, h, bgCol, borderCol);
             } else {
-                bgCol = AnimationUtil.lerpColor(EclipseColors.BG_CARD, EclipseColors.BG_HOVER, eclipseHoverAnim);
+                bgCol = AnimationUtil.lerpColor(EclipseColors.BG_CARD, EclipseColors.BG_HOVER, hoverEased);
                 int defaultBorder = isEclipseBtn ? EclipseColors.TEXT_SECONDARY : EclipseColors.BORDER;
-                borderCol = AnimationUtil.lerpColor(defaultBorder, EclipseColors.BORDER_ACTIVE, eclipseHoverAnim);
+                borderCol = AnimationUtil.lerpColor(defaultBorder, EclipseColors.BORDER_ACTIVE, hoverEased);
                 RenderUtils.drawFlatCard(context, x, y, w, h, bgCol, borderCol);
 
                 // Чёткая белая волна при клике (без цветных акцентов)
@@ -149,16 +151,15 @@ public abstract class PressableWidgetMixin extends ClickableWidget {
                     }
                 }
 
-                textColor = EclipseColors.TEXT_PRIMARY;
+                textColor = AnimationUtil.lerpColor(EclipseColors.TEXT_VERSION, EclipseColors.TEXT_PRIMARY, hoverEased);
             }
 
-            int yShift = this.active ? (int) (-1.0f * eclipseHoverAnim + 1.0f * eclipsePressAnim) : 0;
             TextRenderer tr = mc.textRenderer;
             if (tr != null) {
-                RenderUtils.drawCenteredTextWithShadow(context, tr, this.getMessage(), x + w / 2, y + (h - 8) / 2 + yShift, textColor);
+                RenderUtils.drawCenteredTextWithShadow(context, tr, this.getMessage(), x + w / 2, y + (h - 8) / 2, textColor);
             }
         } finally {
-            if (applyPressScale && matrices != null) {
+            if (applyTransform && matrices != null) {
                 matrices.popMatrix();
             }
         }

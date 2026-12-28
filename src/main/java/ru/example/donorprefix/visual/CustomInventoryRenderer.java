@@ -15,6 +15,7 @@ import org.joml.Matrix3x2fStack;
 import ru.eclipse.client.module.ModuleManager;
 import ru.eclipse.client.module.impl.CustomInventoryModule;
 import ru.example.donorprefix.gui.AnimationUtil;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.RenderUtils;
 
@@ -373,7 +374,7 @@ public final class CustomInventoryRenderer {
         resolvePalette(alpha);
         boolean isDefaultGray = (originalColor == VANILLA_DEFAULT_GRAY || originalColor == VANILLA_DEFAULT_GRAY_RGB);
         int color = isDefaultGray ? colTitleText : originalColor;
-        context.drawText(tr, text, x, y, color, drawShadow);
+        ArkionFont.draw(context, tr, text, x, y, color, drawShadow);
     }
 
     public static void drawTooltipBackground(DrawContext context, int x, int y, int width, int height) {

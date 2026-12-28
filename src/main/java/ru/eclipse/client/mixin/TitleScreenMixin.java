@@ -12,7 +12,6 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.realms.gui.screen.RealmsNotificationsScreen;
 import net.minecraft.text.Text;
-import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,8 +23,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.eclipse.client.ui.clickgui.EclipseClickGui;
-import ru.example.donorprefix.gui.AnimationUtil;
-import ru.example.donorprefix.gui.CosmicBackgroundRenderer;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.EclipseTheme;
 import ru.example.donorprefix.gui.RenderUtils;
@@ -41,10 +39,6 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
     @Shadow @Final private LogoDrawer logoDrawer;
 
     @Unique
-    private float eclipseScreenOpen = 0.0f;
-    @Unique
-    private long eclipseLastRenderTime = 0;
-    @Unique
     private final UpdateNoticeOverlay eclipseUpdateOverlay = new UpdateNoticeOverlay();
 
     protected TitleScreenMixin(Text title) {
@@ -53,15 +47,13 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
 
     @Inject(method = "render", at = @At("HEAD"))
     private void onRenderHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (context != null) {
-            context.fill(0, 0, this.width, this.height, EclipseColors.BG_WINDOW);
-            CosmicBackgroundRenderer.render(context, this.width, this.height, 1.0f);
-        }
+        if (context == null) return;
+        // Монохромный фон ARKION без звездопада и метеоров
+        context.fillGradient(0, 0, this.width, this.height, 0xFF0A0C11, 0xFF06070A);
     }
 
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/TitleScreen;renderPanoramaBackground(Lnet/minecraft/client/gui/DrawContext;F)V"))
     private void onRedirectPanorama(TitleScreen instance, DrawContext context, float delta) {
-        // Vanilla panorama is suppressed; Cosmic background is drawn at HEAD
     }
 
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/LogoDrawer;draw(Lnet/minecraft/client/gui/DrawContext;IF)V"))
@@ -75,17 +67,15 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/DrawContext;drawTextWithShadow(Lnet/minecraft/client/font/TextRenderer;Ljava/lang/String;III)V"))
     private void onRedirectVersionText(DrawContext context, TextRenderer textRenderer, String text, int x, int y, int color) {
         if (textRenderer != null && context != null) {
-            String verPrefix = "ECLIPSE CLIENT 1.21.11 | ";
-            RenderUtils.drawTextWithShadow(context, textRenderer, verPrefix, 12, this.height - 12, EclipseColors.TEXT_SECONDARY);
-            RenderUtils.drawMonochromeShimmer(context, textRenderer, "by alone.vendetta", 12 + textRenderer.getWidth(verPrefix), this.height - 12, 1.0f);
+            String verPrefix = "ARKION 1.21.11 | ";
+            RenderUtils.drawTextWithShadow(context, textRenderer, verPrefix, 12, this.height - 26, EclipseColors.TEXT_SECONDARY);
+            RenderUtils.drawTextWithShadow(context, textRenderer, "by alone.vendetta", 12 + ArkionFont.width(textRenderer, verPrefix), this.height - 26, EclipseColors.TEXT_MUTED_HUD);
         }
     }
 
     @Inject(method = "init", at = @At("TAIL"))
     private void onInitCustomLayout(CallbackInfo ci) {
         this.splashText = null;
-        this.eclipseScreenOpen = 0.0f;
-        this.eclipseLastRenderTime = System.currentTimeMillis();
 
         int colW = 180;
         int colH = 22;
@@ -115,7 +105,7 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
                     continue;
                 }
 
-                if (str.contains("eclipse")) {
+                if (str.contains("arkion") || str.contains("eclipse")) {
                     existingEclipseBtn = widget;
                 } else if (str.contains("одиноч") || str.contains("single") || str.contains("solo")) {
                     singleBtn = widget;
@@ -144,7 +134,7 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
         ClickableWidget eclipseBtn = existingEclipseBtn;
         if (eclipseBtn == null) {
             eclipseBtn = ButtonWidget.builder(
-                    Text.literal("ECLIPSE CLIENT"),
+                    Text.literal("ARKION"),
                     b -> {
                         if (this.client != null) {
                             this.client.setScreen(new EclipseClickGui());
@@ -176,8 +166,8 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
         TextRenderer tr = this.client != null ? this.client.textRenderer : null;
 
         if (langBtn != null && accessBtn != null) {
-            int langW = tr != null ? Math.max(76, tr.getWidth(langBtn.getMessage()) + 16) : 84;
-            int accessW = tr != null ? Math.max(76, tr.getWidth(accessBtn.getMessage()) + 16) : 130;
+            int langW = tr != null ? Math.max(76, ArkionFont.width(tr, langBtn.getMessage()) + 16) : 84;
+            int accessW = tr != null ? Math.max(76, ArkionFont.width(tr, accessBtn.getMessage()) + 16) : 130;
             int totalW = langW + 8 + accessW;
             int startX = (this.width - totalW) / 2;
 
@@ -198,39 +188,26 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
         if (context == null || this.client == null) return;
 
         try {
-            long now = Util.getMeasuringTimeMs();
-            float deltaSec = eclipseLastRenderTime > 0 ? (now - eclipseLastRenderTime) / 1000.0f : 0.016f;
-            eclipseLastRenderTime = now;
-
-            eclipseScreenOpen = AnimationUtil.deltaLerp(eclipseScreenOpen, 1.0f, 8.0f, deltaSec);
-            float alpha = AnimationUtil.easeOutCubic(eclipseScreenOpen);
-
             int centerX = this.width / 2;
-            int slideY = (int) ((1.0f - alpha) * 8.0f);
-            int headerY = (int) (this.height * 0.15f) + slideY;
+            int headerY = (int) (this.height * 0.15f);
 
             int iconSize = 28;
-            EclipseTheme.drawEclipseBadge(context, centerX - iconSize / 2, headerY, iconSize, alpha);
+            EclipseTheme.drawEclipseBadge(context, centerX - iconSize / 2, headerY, iconSize, 1.0f);
 
             int titleY = headerY + iconSize + 8;
-            float timeSec = (now % 10000000L) / 1000.0f;
-            float pulse = 0.90f + 0.10f * (float) Math.sin(timeSec * 2.2f);
-            int titleCol = EclipseTheme.withAlpha(EclipseTheme.TEXT_PRIMARY, alpha * pulse);
-
             TextRenderer tr = this.client.textRenderer;
             if (tr != null) {
-                RenderUtils.drawCenteredTextWithShadow(context, tr, Text.literal("E  C  L  I  P  S  E"), centerX, titleY, titleCol);
+                RenderUtils.drawCenteredTextWithShadow(context, tr, Text.literal("A  R  K  I  O  N"), centerX, titleY, EclipseTheme.TEXT_PRIMARY);
                 int subY = titleY + 13;
-                int subCol = EclipseTheme.withAlpha(EclipseTheme.TEXT_MUTED, alpha * 0.85f);
-                RenderUtils.drawCenteredTextWithShadow(context, tr, Text.literal("C L I E N T   1 . 2 1 . 1 1"), centerX, subY, subCol);
+                RenderUtils.drawCenteredTextWithShadow(context, tr, Text.literal("C L I E N T   1 . 2 1 . 1 1"), centerX, subY, EclipseTheme.TEXT_MUTED);
 
                 String copyPrefix = "© Mojang AB | ";
                 String copyAuthor = "by alone.vendetta";
-                int prefixW = tr.getWidth(copyPrefix);
-                int totalCopyW = prefixW + tr.getWidth(copyAuthor);
+                int prefixW = ArkionFont.width(tr, copyPrefix);
+                int totalCopyW = prefixW + ArkionFont.width(tr, copyAuthor);
                 int copyX = this.width - totalCopyW - 10;
-                RenderUtils.drawTextWithShadow(context, tr, copyPrefix, copyX, this.height - 15, EclipseColors.TEXT_SECONDARY);
-                RenderUtils.drawMonochromeShimmer(context, tr, copyAuthor, copyX + prefixW, this.height - 15, 1.0f);
+                RenderUtils.drawTextWithShadow(context, tr, copyPrefix, copyX, this.height - 14, EclipseColors.TEXT_SECONDARY);
+                RenderUtils.drawTextWithShadow(context, tr, copyAuthor, copyX + prefixW, this.height - 14, EclipseColors.TEXT_MUTED_HUD);
 
                 int badgeW = eclipseUpdateOverlay.getBadgeWidth(tr);
                 if (badgeW > 0) {

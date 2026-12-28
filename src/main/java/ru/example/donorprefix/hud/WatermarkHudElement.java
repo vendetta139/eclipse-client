@@ -3,6 +3,7 @@ package ru.example.donorprefix.hud;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.RenderUtils;
 import ru.example.donorprefix.visual.VisualConfig;
@@ -12,7 +13,7 @@ import ru.example.donorprefix.visual.VisualConfig;
  */
 public class WatermarkHudElement extends HudElement {
 
-    private static final String TITLE = "ECLIPSE";
+    private static final String TITLE = "ARKION";
 
     private int lastFps = Integer.MIN_VALUE;
     private int lastPing = Integer.MIN_VALUE;
@@ -39,13 +40,13 @@ public class WatermarkHudElement extends HudElement {
         }
 
         if (cachedTitleW < 0) {
-            cachedTitleW = client.textRenderer.getWidth(TITLE);
+            cachedTitleW = ArkionFont.width(client.textRenderer, TITLE);
         }
         if (fps != lastFps || ping != lastPing) {
             lastFps = fps;
             lastPing = ping;
             cachedMeta = "  |  " + fps + " FPS  |  " + ping + "ms";
-            cachedTotalW = cachedTitleW + client.textRenderer.getWidth(cachedMeta) + 16;
+            cachedTotalW = cachedTitleW + ArkionFont.width(client.textRenderer, cachedMeta) + 16;
         }
         this.width = cachedTotalW;
         this.height = 18;

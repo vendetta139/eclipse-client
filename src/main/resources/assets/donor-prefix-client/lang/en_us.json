@@ -1,7 +1,7 @@
 {
-  "key.categories.donor-prefix-client": "Eclipse Client",
-  "key.donor-prefix-client.open_menu": "Open Eclipse Client Menu",
-  "donor_prefix.menu.title": "ECLIPSE CLIENT",
+  "key.categories.donor-prefix-client": "ARKION",
+  "key.donor-prefix-client.open_menu": "Open ARKION Menu",
+  "donor_prefix.menu.title": "ARKION",
   "donor_prefix.menu.subtitle": "Next-Gen Utility & Prefix Suite",
   "donor_prefix.status.active": "ACTIVE",
   "donor_prefix.status.paused": "PAUSED",

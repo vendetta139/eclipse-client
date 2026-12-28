@@ -18,11 +18,11 @@ import ru.example.donorprefix.visual.VisualConfig;
  */
 public final class EclipseClient implements ClientModInitializer {
     public static final String MOD_ID = "eclipse-client";
-    public static final String CLIENT_NAME = "ECLIPSE CLIENT";
+    public static final String CLIENT_NAME = "ARKION";
     public static final String VERSION = "1.21.11";
     public static final String AUTHOR = "alone.vendetta";
-    public static final String WINDOW_TITLE = "ECLIPSE CLIENT 1.21.11 | by alone.vendetta";
-    public static final String BRAND = "eclipse";
+    public static final String WINDOW_TITLE = "ARKION 1.21.11 | by alone.vendetta";
+    public static final String BRAND = "arkion";
 
     public static final Logger LOGGER = LoggerFactory.getLogger(CLIENT_NAME);
     private static EclipseClient instance;

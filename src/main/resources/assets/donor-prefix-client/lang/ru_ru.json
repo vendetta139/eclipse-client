@@ -1,7 +1,7 @@
 {
-  "key.categories.donor-prefix-client": "Eclipse Client",
-  "key.donor-prefix-client.open_menu": "Открыть меню Eclipse Client",
-  "donor_prefix.menu.title": "ECLIPSE CLIENT",
+  "key.categories.donor-prefix-client": "ARKION",
+  "key.donor-prefix-client.open_menu": "Открыть меню ARKION",
+  "donor_prefix.menu.title": "ARKION",
   "donor_prefix.menu.subtitle": "Премиальный комплекс префиксов и визуалов",
   "donor_prefix.status.active": "АКТИВЕН",
   "donor_prefix.status.paused": "НА ПАУЗЕ",

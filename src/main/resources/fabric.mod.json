@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "eclipse-client",
   "version": "${version}",
-  "name": "ECLIPSE CLIENT",
-  "description": "ECLIPSE CLIENT 1.21.11 | by alone.vendetta",
+  "name": "ARKION",
+  "description": "ARKION 1.21.11 | by alone.vendetta",
   "authors": [
     "alone.vendetta"
   ],
