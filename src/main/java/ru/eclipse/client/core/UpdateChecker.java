@@ -112,7 +112,7 @@ public final class UpdateChecker {
                     .timeout(Duration.ofSeconds(5))
                     .header("Accept", "application/json")
                     .header("Cache-Control", "no-cache")
-                    .header("User-Agent", "EclipseClient/" + currentVersion)
+                    .header("User-Agent", "Arkion/" + currentVersion)
                     .GET()
                     .build();
 
@@ -147,7 +147,7 @@ public final class UpdateChecker {
         pendingUpdate = info;
         if (info != null && !info.latestVersion().equals(lastLoggedVersion)) {
             lastLoggedVersion = info.latestVersion();
-            EclipseClient.LOGGER.info("Доступно обновление ECLIPSE CLIENT: v{} -> v{}",
+            EclipseClient.LOGGER.info("Доступно обновление ARKION: v{} -> v{}",
                     info.currentVersion(), info.latestVersion());
         }
     }

@@ -238,11 +238,11 @@ public class HudEditorScreen extends Screen {
 
         // 10. Информационная подсказка вверху экрана
         String hint = "ЛКМ — Перетащить │ ПКМ — Вкл/Выкл │ Стрелки / +/- / Кнопки — Размер │ ESC — Выход";
-        int hintW = this.textRenderer.getWidth(hint);
+        int hintW = ArkionFont.width(this.textRenderer, hint);
         int hintX = (this.width - hintW) / 2;
         int hintY = 6;
         RenderUtils.drawFlatCard(context, hintX - 8, hintY - 3, hintW + 16, 15, EclipseColors.BG_CARD, EclipseColors.BORDER);
-        context.drawTextWithShadow(this.textRenderer, hint, hintX, hintY + 1, EclipseColors.TEXT_PRIMARY);
+        ArkionFont.draw(context, this.textRenderer, hint, hintX, hintY + 1, EclipseColors.TEXT_PRIMARY, true);
 
         // 11. Отрисовка панели управления масштабом
         RenderUtils.drawFlatCard(context, toolbarX, toolbarY, toolbarW, toolbarH, EclipseColors.BG_CARD, EclipseColors.BORDER);
@@ -258,13 +258,13 @@ public class HudEditorScreen extends Screen {
                 String scaleStr = (pct / 100) + "." + ((pct % 100) < 10 ? "0" : "") + (pct % 100) + "x";
                 String targetName = targetScaleElement.name;
                 String candidate = targetName + ": " + scaleStr;
-                if (this.textRenderer.getWidth(candidate) > 102) {
+                if (ArkionFont.width(this.textRenderer, candidate) > 102) {
                     candidate = targetName.substring(0, Math.min(targetName.length(), 6)) + "..: " + scaleStr;
                 }
                 cachedToolbarLabel = candidate;
             }
         }
-        context.drawTextWithShadow(this.textRenderer, cachedToolbarLabel, toolbarX + 6, toolbarY + 5, 0xFFEAECEF);
+        ArkionFont.draw(context, this.textRenderer, cachedToolbarLabel, toolbarX + 6, toolbarY + 5, 0xFFEAECEF, true);
 
         // Кнопка [-]
         int bgMinus = hoverMinus ? EclipseColors.ACCENT_WHITE : EclipseColors.TRACK_BG;

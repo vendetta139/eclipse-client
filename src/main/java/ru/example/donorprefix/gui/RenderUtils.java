@@ -67,28 +67,28 @@ public class RenderUtils {
 
     public static void drawTextWithShadow(DrawContext context, TextRenderer tr, Text text, int x, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        context.drawText(tr, text, x, y, color, shouldDrawShadow(color));
+        ArkionFont.draw(context, tr, text, x, y, color, shouldDrawShadow(color));
     }
 
     public static void drawTextWithShadow(DrawContext context, TextRenderer tr, String text, int x, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        context.drawText(tr, text, x, y, color, shouldDrawShadow(color));
+        ArkionFont.draw(context, tr, text, x, y, color, shouldDrawShadow(color));
     }
 
     public static void drawText(DrawContext context, TextRenderer tr, Text text, int x, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        context.drawText(tr, text, x, y, color, false);
+        ArkionFont.draw(context, tr, text, x, y, color, false);
     }
 
     public static void drawText(DrawContext context, TextRenderer tr, String text, int x, int y, int color) {
         if (context == null || tr == null || text == null) return;
-        context.drawText(tr, text, x, y, color, false);
+        ArkionFont.draw(context, tr, text, x, y, color, false);
     }
 
     public static void drawCenteredTextWithShadow(DrawContext context, TextRenderer tr, Text text, int centerX, int y, int color) {
         if (context == null || tr == null || text == null) return;
         try {
-            int w = tr.getWidth(text);
+            int w = ArkionFont.width(tr, text);
             drawTextWithShadow(context, tr, text, centerX - w / 2, y, color);
         } catch (Throwable ignored) {}
     }
@@ -96,7 +96,7 @@ public class RenderUtils {
     public static void drawCenteredTextWithShadow(DrawContext context, TextRenderer tr, String text, int centerX, int y, int color) {
         if (context == null || tr == null || text == null) return;
         try {
-            int w = tr.getWidth(text);
+            int w = ArkionFont.width(tr, text);
             drawTextWithShadow(context, tr, text, centerX - w / 2, y, color);
         } catch (Throwable ignored) {}
     }
@@ -143,7 +143,7 @@ public class RenderUtils {
             }
 
             drawTextWithShadow(context, textRenderer, charStr, textX, y, color);
-            textX += textRenderer.getWidth(charStr);
+            textX += ArkionFont.width(textRenderer, charStr);
         }
     }
 

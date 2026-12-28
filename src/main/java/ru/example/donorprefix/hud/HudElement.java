@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix3x2fStack;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.RenderUtils;
 
@@ -82,8 +83,8 @@ public abstract class HudElement {
                 String label = getEditorLabel();
                 MinecraftClient mc = MinecraftClient.getInstance();
                 if (mc != null && mc.textRenderer != null) {
-                    context.drawTextWithShadow(mc.textRenderer, label, 0, -11,
-                            this.enabled ? EclipseColors.TEXT_PRIMARY : EclipseColors.TEXT_SECONDARY);
+                    ArkionFont.draw(context, mc.textRenderer, label, 0, -11,
+                            this.enabled ? EclipseColors.TEXT_PRIMARY : EclipseColors.TEXT_SECONDARY, true);
                 }
             }
         } finally {

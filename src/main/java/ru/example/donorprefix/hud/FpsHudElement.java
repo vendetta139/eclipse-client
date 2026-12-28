@@ -2,6 +2,7 @@ package ru.example.donorprefix.hud;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.RenderUtils;
 import ru.example.donorprefix.visual.VisualConfig;
@@ -29,13 +30,13 @@ public class FpsHudElement extends HudElement {
         VisualConfig cfg = VisualConfig.getInstance();
 
         if (cachedUnitW < 0) {
-            cachedUnitW = client.textRenderer.getWidth(UNIT);
+            cachedUnitW = ArkionFont.width(client.textRenderer, UNIT);
         }
         int fps = client.getCurrentFps();
         if (fps != lastFps) {
             lastFps = fps;
             cachedVal = Integer.toString(fps);
-            cachedValW = client.textRenderer.getWidth(cachedVal);
+            cachedValW = ArkionFont.width(client.textRenderer, cachedVal);
             cachedTotalW = cachedValW + cachedUnitW + 16;
         }
         this.width = cachedTotalW;

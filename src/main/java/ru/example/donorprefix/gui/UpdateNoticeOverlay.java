@@ -24,11 +24,11 @@ public final class UpdateNoticeOverlay {
         boolean eclipseHandleUpdateEscape();
     }
 
-    private static final Text MODAL_TITLE = Text.literal("Доступно обновление").formatted(Formatting.BOLD);
-    private static final Text TOAST_TITLE = Text.literal("Вышла новая версия").formatted(Formatting.BOLD);
-    private static final Text BTN_DOWNLOAD = Text.literal("Скачать").formatted(Formatting.BOLD);
-    private static final Text BTN_CLOSE = Text.literal("Закрыть");
-    private static final Text EMPTY_CHANGELOG = Text.literal("Список изменений не указан.");
+    private static final Text MODAL_TITLE = ArkionFont.styled(Text.literal("Доступно обновление").formatted(Formatting.BOLD));
+    private static final Text TOAST_TITLE = ArkionFont.styled(Text.literal("Вышла новая версия").formatted(Formatting.BOLD));
+    private static final Text BTN_DOWNLOAD = ArkionFont.styled(Text.literal("Скачать").formatted(Formatting.BOLD));
+    private static final Text BTN_CLOSE = ArkionFont.styled(Text.literal("Закрыть"));
+    private static final Text EMPTY_CHANGELOG = ArkionFont.styled(Text.literal("Список изменений не указан."));
 
     private static final long TOAST_ENTER_MS = 300L;
     private static final long TOAST_STAY_MS = 4600L;
@@ -70,7 +70,7 @@ public final class UpdateNoticeOverlay {
         UpdateChecker.UpdateInfo info = UpdateChecker.getPendingUpdate();
         if (info == null || tr == null) return 0;
         ensureVersionCache(info);
-        return tr.getWidth(cachedBadgeLabel) + 16;
+        return ArkionFont.width(tr, cachedBadgeLabel) + 16;
     }
 
     public void renderBadge(DrawContext context, TextRenderer tr, int x, int y, int w, int h, int mouseX, int mouseY) {
@@ -87,8 +87,8 @@ public final class UpdateNoticeOverlay {
         boolean drawShadow = !hovered;
 
         RenderUtils.drawFlatCard(context, x, y, w, h, bg, border);
-        int textW = tr.getWidth(cachedBadgeLabel);
-        context.drawText(tr, cachedBadgeLabel, x + (w - textW) / 2, y + (h - 8) / 2, textCol, drawShadow);
+        int textW = ArkionFont.width(tr, cachedBadgeLabel);
+        ArkionFont.draw(context, tr, cachedBadgeLabel, x + (w - textW) / 2, y + (h - 8) / 2, textCol, drawShadow);
     }
 
     public boolean handleBadgeClick(double mouseX, double mouseY, int button, int x, int y, int w, int h) {
@@ -116,8 +116,8 @@ public final class UpdateNoticeOverlay {
 
         // Заголовок и подпись версий
         int titleX = l.cardX + l.paddingX;
-        context.drawText(tr, MODAL_TITLE, titleX, l.cardY + 12, EclipseColors.TEXT_PRIMARY, true);
-        context.drawText(tr, cachedSubtitle, titleX, l.cardY + 26, EclipseColors.TEXT_SECONDARY, true);
+        ArkionFont.draw(context, tr, MODAL_TITLE, titleX, l.cardY + 12, EclipseColors.TEXT_PRIMARY, true);
+        ArkionFont.draw(context, tr, cachedSubtitle, titleX, l.cardY + 26, EclipseColors.TEXT_SECONDARY, true);
         context.fill(l.cardX + 1, l.cardY + l.headerH, l.cardX + l.cardW - 1, l.cardY + l.headerH + 1, EclipseColors.BORDER);
 
         // Список изменений с переносом строк
@@ -125,7 +125,7 @@ public final class UpdateNoticeOverlay {
         int bodyLimitY = l.cardY + l.cardH - l.footerH - 8;
 
         if (wrappedChangelog.isEmpty()) {
-            context.drawText(tr, EMPTY_CHANGELOG, titleX, curY, EclipseColors.TEXT_SECONDARY, true);
+            ArkionFont.draw(context, tr, EMPTY_CHANGELOG, titleX, curY, EclipseColors.TEXT_SECONDARY, true);
         } else {
             for (WrappedLine wl : wrappedChangelog) {
                 if (wl.itemGapBefore) {
@@ -135,7 +135,7 @@ public final class UpdateNoticeOverlay {
                     break;
                 }
                 if (wl.firstOfEntry) {
-                    context.drawText(tr, "•", titleX, curY, EclipseColors.TEXT_SECONDARY, true);
+                    ArkionFont.draw(context, tr, "•", titleX, curY, EclipseColors.TEXT_SECONDARY, true);
                 }
                 context.drawText(tr, wl.text, titleX + l.bulletW, curY, EclipseColors.TEXT_VERSION, true);
                 curY += l.lineStep;
@@ -147,15 +147,15 @@ public final class UpdateNoticeOverlay {
         int dlBg = hoverDl ? 0xFFFFFFFF : EclipseColors.ACCENT_WHITE;
         int dlBorder = hoverDl ? 0xFFFFFFFF : EclipseColors.BORDER_ACTIVE;
         RenderUtils.drawFlatCard(context, l.dlX, l.btnY, l.btnW, l.btnH, dlBg, dlBorder);
-        int dlTextW = tr.getWidth(BTN_DOWNLOAD);
-        context.drawText(tr, BTN_DOWNLOAD, l.dlX + (l.btnW - dlTextW) / 2, l.btnY + 7, EclipseColors.TEXT_ON_ACCENT, false);
+        int dlTextW = ArkionFont.width(tr, BTN_DOWNLOAD);
+        ArkionFont.draw(context, tr, BTN_DOWNLOAD, l.dlX + (l.btnW - dlTextW) / 2, l.btnY + 7, EclipseColors.TEXT_ON_ACCENT, false);
 
         boolean hoverClose = isInside(mouseX, mouseY, l.closeX, l.btnY, l.btnW, l.btnH);
         int closeBg = hoverClose ? EclipseColors.BG_HOVER : EclipseColors.BG_CARD;
         int closeBorder = hoverClose ? EclipseColors.BORDER_ACTIVE : EclipseColors.BORDER;
         RenderUtils.drawFlatCard(context, l.closeX, l.btnY, l.btnW, l.btnH, closeBg, closeBorder);
-        int closeTextW = tr.getWidth(BTN_CLOSE);
-        context.drawText(tr, BTN_CLOSE, l.closeX + (l.btnW - closeTextW) / 2, l.btnY + 7, EclipseColors.TEXT_PRIMARY, true);
+        int closeTextW = ArkionFont.width(tr, BTN_CLOSE);
+        ArkionFont.draw(context, tr, BTN_CLOSE, l.closeX + (l.btnW - closeTextW) / 2, l.btnY + 7, EclipseColors.TEXT_PRIMARY, true);
     }
 
     public boolean handleModalClick(double mouseX, double mouseY, int button, int screenW, int screenH, TextRenderer tr) {
@@ -247,7 +247,7 @@ public final class UpdateNoticeOverlay {
 
         for (String raw : changes) {
             if (raw == null || raw.isBlank()) continue;
-            List<OrderedText> lines = tr.wrapLines(Text.literal(raw), wrapWidth);
+            List<OrderedText> lines = tr.wrapLines(ArkionFont.styled(raw), wrapWidth);
             for (int lineIdx = 0; lineIdx < lines.size(); lineIdx++) {
                 boolean first = (lineIdx == 0);
                 boolean gapBefore = first && !wrappedChangelog.isEmpty();
@@ -349,7 +349,7 @@ public final class UpdateNoticeOverlay {
 
         RenderUtils.drawFlatCard(context, toastX, toastY, toastW, toastH, bg, border);
         context.fill(toastX + 1, toastY + 5, toastX + 3, toastY + toastH - 5, accent);
-        context.drawText(tr, TOAST_TITLE, toastX + 11, toastY + 7, titleCol, true);
-        context.drawText(tr, toastSubLine, toastX + 11, toastY + 19, subCol, true);
+        ArkionFont.draw(context, tr, TOAST_TITLE, toastX + 11, toastY + 7, titleCol, true);
+        ArkionFont.draw(context, tr, toastSubLine, toastX + 11, toastY + 19, subCol, true);
     }
 }

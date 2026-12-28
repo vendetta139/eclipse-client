@@ -14,6 +14,7 @@ import net.minecraft.world.GameMode;
 import org.joml.Matrix3x2fStack;
 import ru.eclipse.client.module.ModuleManager;
 import ru.eclipse.client.module.impl.CustomHotbarModule;
+import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.RenderUtils;
 
@@ -198,7 +199,7 @@ public final class CustomHotbarRenderer {
                 for (int i = 0; i < 9; i++) {
                     int numX = Math.round((startX + i * step + 2) * inv);
                     int col = (i == targetSlot) ? colTextPrimary : colTextMuted;
-                    context.drawText(tr, SLOT_DIGITS[i], numX, numY, col, drawTextShadow);
+                    ArkionFont.draw(context, tr, SLOT_DIGITS[i], numX, numY, col, drawTextShadow);
                 }
                 matrices.popMatrix();
             }
@@ -376,18 +377,18 @@ public final class CustomHotbarRenderer {
             int tx = Math.round((x + padX) * INV_MINI_SCALE);
             int ty = Math.round((y + 3) * INV_MINI_SCALE);
 
-            context.drawText(tr, "HP", tx, ty, colTextMuted, drawTextShadow);
-            int valX = tx + tr.getWidth("HP") + 2;
-            context.drawText(tr, cachedHpStr, valX, ty, colTextPrimary, drawTextShadow);
+            ArkionFont.draw(context, tr, "HP", tx, ty, colTextMuted, drawTextShadow);
+            int valX = tx + ArkionFont.width(tr, "HP") + 2;
+            ArkionFont.draw(context, tr, cachedHpStr, valX, ty, colTextPrimary, drawTextShadow);
 
             if (!cachedAbsStr.isEmpty()) {
-                int absX = valX + tr.getWidth(cachedHpStr) + 2;
-                context.drawText(tr, cachedAbsStr, absX, ty, colFoodFill, drawTextShadow);
+                int absX = valX + ArkionFont.width(tr, cachedHpStr) + 2;
+                ArkionFont.draw(context, tr, cachedAbsStr, absX, ty, colFoodFill, drawTextShadow);
             }
             if (armor > 0) {
-                int arW = tr.getWidth(cachedArmorStr);
+                int arW = ArkionFont.width(tr, cachedArmorStr);
                 int arX = Math.round((x + w - padX) * INV_MINI_SCALE) - arW;
-                context.drawText(tr, cachedArmorStr, arX, ty, colFoodFill, drawTextShadow);
+                ArkionFont.draw(context, tr, cachedArmorStr, arX, ty, colFoodFill, drawTextShadow);
             }
             matrices.popMatrix();
         }
@@ -423,9 +424,9 @@ public final class CustomHotbarRenderer {
             matrices.pushMatrix();
             matrices.scale(MINI_TEXT_SCALE, MINI_TEXT_SCALE);
             int ty = Math.round((y + 3) * INV_MINI_SCALE);
-            context.drawText(tr, "FOOD", Math.round((x + padX) * INV_MINI_SCALE), ty, colTextMuted, drawTextShadow);
-            int valW = tr.getWidth(cachedFoodStr);
-            context.drawText(tr, cachedFoodStr, Math.round((x + w - padX) * INV_MINI_SCALE) - valW, ty, colTextPrimary, drawTextShadow);
+            ArkionFont.draw(context, tr, "FOOD", Math.round((x + padX) * INV_MINI_SCALE), ty, colTextMuted, drawTextShadow);
+            int valW = ArkionFont.width(tr, cachedFoodStr);
+            ArkionFont.draw(context, tr, cachedFoodStr, Math.round((x + w - padX) * INV_MINI_SCALE) - valW, ty, colTextPrimary, drawTextShadow);
             matrices.popMatrix();
         }
 
@@ -481,9 +482,9 @@ public final class CustomHotbarRenderer {
             matrices.pushMatrix();
             matrices.scale(MINI_TEXT_SCALE, MINI_TEXT_SCALE);
             int ty = Math.round((y + 2) * INV_MINI_SCALE);
-            context.drawText(tr, label, Math.round((x + padX) * INV_MINI_SCALE), ty, colTextMuted, drawTextShadow);
-            int vw = tr.getWidth(valueStr);
-            context.drawText(tr, valueStr, Math.round((x + w - padX) * INV_MINI_SCALE) - vw, ty, colTextPrimary, drawTextShadow);
+            ArkionFont.draw(context, tr, label, Math.round((x + padX) * INV_MINI_SCALE), ty, colTextMuted, drawTextShadow);
+            int vw = ArkionFont.width(tr, valueStr);
+            ArkionFont.draw(context, tr, valueStr, Math.round((x + w - padX) * INV_MINI_SCALE) - vw, ty, colTextPrimary, drawTextShadow);
             matrices.popMatrix();
         }
 
@@ -510,10 +511,10 @@ public final class CustomHotbarRenderer {
         if (matrices != null) {
             matrices.pushMatrix();
             matrices.scale(MINI_TEXT_SCALE, MINI_TEXT_SCALE);
-            int tw = tr.getWidth(cachedXpStr);
+            int tw = ArkionFont.width(tr, cachedXpStr);
             int tx = Math.round((x + w / 2.0f) * INV_MINI_SCALE) - tw / 2;
             int ty = Math.round((y + (h - 6) / 2.0f) * INV_MINI_SCALE);
-            context.drawText(tr, cachedXpStr, tx, ty, colTextPrimary, drawTextShadow);
+            ArkionFont.draw(context, tr, cachedXpStr, tx, ty, colTextPrimary, drawTextShadow);
             matrices.popMatrix();
         }
     }

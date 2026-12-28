@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
  * Хранит настройки модулей, префиксов, визуалов и позиций HUD в config/eclipse-client.json.
  */
 public final class EclipseStateSync {
-    private static final Logger LOGGER = LoggerFactory.getLogger("EclipseConfig");
+    private static final Logger LOGGER = LoggerFactory.getLogger("ArkionConfig");
     private static final EclipseStateSync INSTANCE = new EclipseStateSync();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final long SAVE_DEBOUNCE_MS = 350L;
@@ -141,7 +141,7 @@ public final class EclipseStateSync {
                 }
             }
 
-            LOGGER.info("Конфигурация ECLIPSE загружена из {}", file.getAbsolutePath());
+            LOGGER.info("Конфигурация ARKION загружена из {}", file.getAbsolutePath());
         } catch (Throwable t) {
             LOGGER.error("Ошибка при применении eclipse-client.json: {}", t.getMessage());
         }
