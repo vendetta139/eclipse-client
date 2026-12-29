@@ -87,8 +87,17 @@ public final class UpdateNoticeOverlay {
         boolean drawShadow = !hovered;
 
         RenderUtils.drawFlatCard(context, x, y, w, h, bg, border);
-        int textW = ArkionFont.width(tr, cachedBadgeLabel);
-        ArkionFont.draw(context, tr, cachedBadgeLabel, x + (w - textW) / 2, y + (h - 8) / 2, textCol, drawShadow);
+        RenderUtils.drawCornerTicks(context, x, y, w, h, 3, border);
+        String label = cachedBadgeLabel;
+        int maxTextW = Math.max(20, w - 8);
+        if (ArkionFont.width(tr, label) > maxTextW) {
+            label = "● v" + info.latestVersion();
+            if (ArkionFont.width(tr, label) > maxTextW) {
+                label = ArkionFont.trimToWidth(tr, label, maxTextW);
+            }
+        }
+        int textW = ArkionFont.width(tr, label);
+        ArkionFont.draw(context, tr, label, x + (w - textW) / 2, y + (h - 8) / 2, textCol, drawShadow);
     }
 
     public boolean handleBadgeClick(double mouseX, double mouseY, int button, int x, int y, int w, int h) {
@@ -111,8 +120,10 @@ public final class UpdateNoticeOverlay {
         // Затемнение фона
         context.fill(0, 0, screenW, screenH, 0xB8050508);
 
-        // Карточка окна (#09090B + 1px #24242A через 4 context.fill)
+        // Карточка окна в стиле «Морозный чертёж»
         RenderUtils.drawFlatCard(context, l.cardX, l.cardY, l.cardW, l.cardH, EclipseColors.BG_WINDOW, EclipseColors.BORDER);
+        RenderUtils.drawFrostRim(context, l.cardX, l.cardY, l.cardW, 0xD8E8F1FC, true);
+        RenderUtils.drawCornerTicks(context, l.cardX, l.cardY, l.cardW, l.cardH, 6, EclipseColors.BORDER_ACTIVE);
 
         // Заголовок и подпись версий
         int titleX = l.cardX + l.paddingX;
@@ -201,7 +212,7 @@ public final class UpdateNoticeOverlay {
 
         int cardW = Math.min(360, Math.max(260, screenW - 32));
         int paddingX = 16;
-        int bulletW = tr.getWidth("• ");
+        int bulletW = ArkionFont.width(tr, "• ");
         int textWrapW = Math.max(120, cardW - paddingX * 2 - bulletW);
         ensureWrappedChangelog(tr, info, textWrapW);
 
@@ -286,7 +297,7 @@ public final class UpdateNoticeOverlay {
     }
 
     /**
-     * Всплывающий монохромный баннер в правом верхнем углу экрана на ~5 секунд при появлении новой версии.
+     * Всплывающая карточка обновления в правом верхнем углу экрана на ~5.5 секунд.
      */
     public static void renderInGameToast(DrawContext context, MinecraftClient client) {
         if (context == null || client == null || client.player == null || client.world == null) return;
@@ -296,15 +307,21 @@ public final class UpdateNoticeOverlay {
         UpdateChecker.UpdateInfo info = UpdateChecker.getPendingUpdate();
         if (info == null) {
             toastStartMs = 0L;
+            toastTriggeredVersion = null;
             return;
         }
 
         long now = System.currentTimeMillis();
         if (!info.latestVersion().equals(toastTriggeredVersion)) {
+            // Ждём, пока закроется экран загрузки мира, чтобы игрок реально увидел карточку
+            if (client.currentScreen != null) return;
             toastTriggeredVersion = info.latestVersion();
             toastStartMs = now;
-            toastSubLine = "v" + info.currentVersion() + " → v" + info.latestVersion() + " • RShift";
-            cachedToastWidth = Math.max(156, Math.max(tr.getWidth(TOAST_TITLE), tr.getWidth(toastSubLine)) + 24);
+            toastSubLine = "v" + info.currentVersion() + " → v" + info.latestVersion() + "  •  P / RShift";
+            cachedToastWidth = Math.max(168, Math.max(
+                    ArkionFont.width(tr, TOAST_TITLE),
+                    ArkionFont.width(tr, toastSubLine)
+            ) + 26);
         }
 
         if (toastStartMs <= 0L) return;
@@ -334,22 +351,27 @@ public final class UpdateNoticeOverlay {
         if (alpha <= 0.02f) return;
 
         int screenW = client.getWindow() != null ? client.getWindow().getScaledWidth() : context.getScaledWindowWidth();
-        int toastW = cachedToastWidth;
-        int toastH = 34;
+        int toastW = Math.min(cachedToastWidth, Math.max(140, screenW - 20));
+        int toastH = 38;
         int targetX = screenW - toastW - 10;
         int hiddenX = screenW + 8;
         int toastX = Math.round(hiddenX + (targetX - hiddenX) * slideProgress);
-        int toastY = 10;
+        int toastY = 12;
 
         int bg = RenderUtils.multiplyAlpha(EclipseColors.BG_WINDOW_TRANSLUCENT, alpha);
         int border = RenderUtils.multiplyAlpha(EclipseColors.BORDER, alpha);
+        int tickCol = RenderUtils.multiplyAlpha(EclipseColors.BORDER_ACTIVE, alpha);
         int accent = RenderUtils.multiplyAlpha(EclipseColors.ACCENT_WHITE, alpha);
         int titleCol = RenderUtils.multiplyAlpha(EclipseColors.TEXT_PRIMARY, alpha);
         int subCol = RenderUtils.multiplyAlpha(EclipseColors.TEXT_MUTED_HUD, alpha);
 
         RenderUtils.drawFlatCard(context, toastX, toastY, toastW, toastH, bg, border);
-        context.fill(toastX + 1, toastY + 5, toastX + 3, toastY + toastH - 5, accent);
-        ArkionFont.draw(context, tr, TOAST_TITLE, toastX + 11, toastY + 7, titleCol, true);
-        ArkionFont.draw(context, tr, toastSubLine, toastX + 11, toastY + 19, subCol, true);
+        RenderUtils.drawFrostRim(context, toastX, toastY, toastW, RenderUtils.multiplyAlpha(0xD8E8F1FC, alpha), true);
+        RenderUtils.drawCornerTicks(context, toastX, toastY, toastW, toastH, 5, tickCol);
+        context.fill(toastX + 1, toastY + 6, toastX + 3, toastY + toastH - 6, accent);
+
+        int maxLineW = Math.max(40, toastW - 20);
+        ArkionFont.draw(context, tr, TOAST_TITLE, toastX + 11, toastY + 8, titleCol, true);
+        ArkionFont.draw(context, tr, ArkionFont.trimToWidth(tr, toastSubLine, maxLineW), toastX + 11, toastY + 21, subCol, true);
     }
 }

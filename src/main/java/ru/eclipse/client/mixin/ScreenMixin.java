@@ -116,9 +116,10 @@ public abstract class ScreenMixin {
         if (context == null || this.client == null) return;
 
         if (this.client.world == null) {
-            context.fillGradient(0, 0, this.width, this.height, 0xFF0A0B0F, 0xFF06070A);
+            context.fill(0, 0, this.width, this.height, EclipseColors.BG_WINDOW);
+            RenderUtils.drawCornerTicks(context, 14, 14, this.width - 28, this.height - 28, 10, 0x36B8C4D4);
         } else {
-            context.fillGradient(0, 0, this.width, this.height, 0xB809090B, 0xD8121215);
+            context.fill(0, 0, this.width, this.height, 0xC40E1014);
         }
     }
 
@@ -126,7 +127,7 @@ public abstract class ScreenMixin {
     private void onRenderInGameBg(DrawContext context, CallbackInfo ci) {
         ci.cancel();
         if (context != null) {
-            context.fillGradient(0, 0, this.width, this.height, 0xB809090B, 0xD8121215);
+            context.fill(0, 0, this.width, this.height, 0xC40E1014);
         }
     }
 
@@ -134,7 +135,7 @@ public abstract class ScreenMixin {
     private void onRenderDarkening(DrawContext context, CallbackInfo ci) {
         ci.cancel();
         if (context != null) {
-            context.fillGradient(0, 0, this.width, this.height, 0xB809090B, 0xD8121215);
+            context.fill(0, 0, this.width, this.height, 0xC40E1014);
         }
     }
 
@@ -163,6 +164,7 @@ public abstract class ScreenMixin {
             int badgeY = 16;
 
             RenderUtils.drawFlatCard(context, badgeX, badgeY, badgeW, badgeH, EclipseColors.BG_CARD, EclipseColors.BORDER);
+            RenderUtils.drawCornerTicks(context, badgeX, badgeY, badgeW, badgeH, 4, EclipseColors.BORDER_ACTIVE);
             EclipseTheme.drawEclipseBadge(context, badgeX + 6, badgeY + 2, 16, 1.0f);
             RenderUtils.drawTextWithShadow(context, tr, Text.literal("ARKION"), badgeX + 28, badgeY + 6, EclipseColors.TEXT_PRIMARY);
         } catch (Throwable ignored) {}

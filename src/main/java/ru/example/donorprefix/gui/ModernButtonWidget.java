@@ -154,12 +154,12 @@ public class ModernButtonWidget extends ClickableWidget {
                 }
                 case TAB_INACTIVE -> {
                     if (hovered) {
-                        bgColor = 0x9C1C1C24;
+                        bgColor = 0x9E1C212A;
                         borderColor = EclipseColors.BORDER_ACTIVE;
                         textColor = EclipseColors.TEXT_PRIMARY;
                     } else {
-                        bgColor = 0x70121216;
-                        borderColor = 0x9924242A;
+                        bgColor = 0x7013161C;
+                        borderColor = 0x992A303C;
                         textColor = EclipseColors.TEXT_SECONDARY;
                     }
                 }
@@ -197,7 +197,7 @@ public class ModernButtonWidget extends ClickableWidget {
                     }
                 }
                 case TAB_ACTIVE -> {
-                    bgColor = hovered ? 0xB81E1E26 : 0x9818181F;
+                    bgColor = hovered ? 0xBA1E242E : 0x98181D25;
                     borderColor = EclipseColors.BORDER_ACTIVE;
                     textColor = EclipseColors.TEXT_PRIMARY;
                 }

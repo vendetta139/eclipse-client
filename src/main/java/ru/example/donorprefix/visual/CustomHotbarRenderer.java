@@ -138,6 +138,7 @@ public final class CustomHotbarRenderer {
         // 1. Подложка слотов
         if (gap == 0) {
             RenderUtils.drawFlatCard(context, startX, hotbarY, barW, SLOT_SIZE, colBg, colBorder);
+            RenderUtils.drawCornerTicks(context, startX, hotbarY, barW, SLOT_SIZE, 4, colAccent);
             for (int i = 1; i < 9; i++) {
                 int divX = startX + i * SLOT_SIZE;
                 context.fill(divX, hotbarY + 3, divX + 1, hotbarY + SLOT_SIZE - 3, colDivider);
