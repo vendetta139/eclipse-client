@@ -48,8 +48,9 @@ public abstract class TitleScreenMixin extends Screen implements UpdateNoticeOve
     @Inject(method = "render", at = @At("HEAD"))
     private void onRenderHead(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (context == null) return;
-        // Монохромный фон ARKION без звездопада и метеоров
-        context.fillGradient(0, 0, this.width, this.height, 0xFF0A0C11, 0xFF06070A);
+        // Матовый грифельный фон «Морозный чертёж» без градиентов и звездопада
+        context.fill(0, 0, this.width, this.height, EclipseColors.BG_WINDOW);
+        RenderUtils.drawCornerTicks(context, 14, 14, this.width - 28, this.height - 28, 12, 0x44B8C4D4);
     }
 
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/TitleScreen;renderPanoramaBackground(Lnet/minecraft/client/gui/DrawContext;F)V"))

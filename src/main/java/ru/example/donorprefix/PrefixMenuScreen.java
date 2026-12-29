@@ -1356,22 +1356,22 @@ public class PrefixMenuScreen extends Screen {
     private ClickGuiUiHelper.Palette resolveGlassPalette() {
         ClickGuiUiHelper.Palette base = ClickGuiUiHelper.resolvePalette();
         glassPalette.darkTheme = base.darkTheme;
-        glassPalette.windowBg = base.darkTheme ? 0xE608090D : 0xEEF4F4F5;
-        glassPalette.headerBarBg = base.darkTheme ? 0xA8101116 : 0xCCF4F4F5;
-        glassPalette.sidebarBg = base.darkTheme ? 0x90090A0E : 0xB8ECECF1;
-        glassPalette.cardHeaderBg = base.darkTheme ? 0x8C14141A : 0xB8E4E4E7;
-        glassPalette.cardHeaderHoverBg = base.darkTheme ? 0xB81E1E26 : 0xD4DCDCE2;
-        glassPalette.cardBodyBg = base.darkTheme ? 0xB40C0C12 : 0xD0D6D6DD;
-        glassPalette.border = base.darkTheme ? 0xB02C2C38 : 0xCCB8B8C2;
+        glassPalette.windowBg = base.darkTheme ? 0xE60E1014 : 0xEEF0F3F7;
+        glassPalette.headerBarBg = base.darkTheme ? 0xA813161C : 0xCCE5EAF0;
+        glassPalette.sidebarBg = base.darkTheme ? 0x900E1014 : 0xB8E8EDF3;
+        glassPalette.cardHeaderBg = base.darkTheme ? 0x8E15181E : 0xB8DEE4EC;
+        glassPalette.cardHeaderHoverBg = base.darkTheme ? 0xB81E232C : 0xD4D4DCE6;
+        glassPalette.cardBodyBg = base.darkTheme ? 0xB40B0D11 : 0xD0D0D8E2;
+        glassPalette.border = base.darkTheme ? 0xB02A303C : 0xCCB2BCC9;
         glassPalette.borderActive = base.borderActive;
-        glassPalette.innerDivider = base.darkTheme ? 0x9C282834 : 0xCCC2C2CC;
+        glassPalette.innerDivider = base.darkTheme ? 0x9C232934 : 0xCCBCC6D3;
         glassPalette.textPrimary = base.textPrimary;
-        glassPalette.textSecondary = base.darkTheme ? 0xFFB0B0BA : base.textSecondary;
-        glassPalette.textMuted = base.darkTheme ? 0xFF7D7D88 : base.textMuted;
+        glassPalette.textSecondary = base.darkTheme ? 0xFFAAB4C4 : base.textSecondary;
+        glassPalette.textMuted = base.darkTheme ? 0xFF747F90 : base.textMuted;
         glassPalette.accentBg = base.accentBg;
         glassPalette.textOnAccent = base.textOnAccent;
-        glassPalette.trackBg = base.darkTheme ? 0xB0262632 : base.trackBg;
-        glassPalette.segBg = base.darkTheme ? 0xA8121218 : base.segBg;
+        glassPalette.trackBg = base.darkTheme ? 0xB0212630 : base.trackBg;
+        glassPalette.segBg = base.darkTheme ? 0xA813171E : base.segBg;
         return glassPalette;
     }
 
@@ -1382,9 +1382,8 @@ public class PrefixMenuScreen extends Screen {
         int right = dialogLeft + dialogWidth - 1;
         int bottom = dialogTop + dialogHeight - 1;
 
-        context.fillGradient(left, top, right, bottom,
-                RenderUtils.multiplyAlpha(p.darkTheme ? 0xE60A0C11 : 0xEEF4F4F5, alpha),
-                RenderUtils.multiplyAlpha(p.darkTheme ? 0xEC06070A : 0xF2EAEAEE, alpha));
+        context.fill(left, top, right, bottom,
+                RenderUtils.multiplyAlpha(p.darkTheme ? 0xE80E1014 : 0xEEF0F3F7, alpha));
 
         float charH = Math.max(10.0f, dialogHeight - 2.0f);
         float charW = charH * ArkionCharacterRenderer.ASPECT;
@@ -1393,13 +1392,18 @@ public class PrefixMenuScreen extends Screen {
         float charAlpha = (p.darkTheme ? 0.72f : 0.24f) * alpha;
         context.enableScissor(left, top, right, bottom);
         ArkionCharacterRenderer.render(context, charX, top, charW, charH, charAlpha, true, true);
+        RenderUtils.drawMenuFrostParticles(context, dialogLeft, dialogTop, dialogWidth, dialogHeight, alpha);
         context.disableScissor();
 
         if (p.darkTheme) {
-            context.fill(left, top, right, bottom, RenderUtils.multiplyAlpha(0x38050608, alpha));
+            context.fill(left, top, right, bottom, RenderUtils.multiplyAlpha(0x300A0C10, alpha));
         }
         RenderUtils.drawBorder(context, dialogLeft, dialogTop, dialogWidth, dialogHeight,
                 RenderUtils.multiplyAlpha(p.border, alpha));
+        RenderUtils.drawFrostRim(context, dialogLeft, dialogTop, dialogWidth,
+                RenderUtils.multiplyAlpha(p.darkTheme ? 0xD8E8F1FC : 0xDCE8EEF6, alpha));
+        RenderUtils.drawCornerTicks(context, dialogLeft, dialogTop, dialogWidth, dialogHeight, 8,
+                RenderUtils.multiplyAlpha(p.borderActive, alpha));
     }
 
     private void renderSidebar(DrawContext context, float alpha) {
@@ -1429,7 +1433,8 @@ public class PrefixMenuScreen extends Screen {
         try {
             ClickGuiUiHelper.Palette p = resolveGlassPalette();
             int headerPlateBg = RenderUtils.multiplyAlpha(p.headerBarBg, alpha);
-            context.fill(dialogLeft + 1, dialogTop + 1, dialogLeft + dialogWidth - 1, dialogTop + 38, headerPlateBg);
+            RenderUtils.drawFlatCard(context, dialogLeft + 1, dialogTop + 1, dialogWidth - 2, 37, headerPlateBg, 0x00000000);
+            RenderUtils.drawFrostEdgeDust(context, dialogLeft, dialogTop, dialogWidth, 38, alpha);
 
             int badgeSize = 22;
             int badgeX = dialogLeft + 12;
@@ -1666,6 +1671,15 @@ public class PrefixMenuScreen extends Screen {
             }
 
             RenderUtils.drawBorder(context, r.x, r.y, r.width, totalH, cardBorder);
+            if (borderMix > 0.25f) {
+                int tickCol = RenderUtils.multiplyAlpha(p.borderActive, alpha * borderMix);
+                RenderUtils.drawCornerTicks(context, r.x, r.y, r.width, totalH, 4, tickCol);
+            }
+            if (expAnim > 0.2f || activeMod) {
+                RenderUtils.drawFrostRim(context, r.x, r.y, r.width,
+                        RenderUtils.multiplyAlpha(p.darkTheme ? 0xB8E0EBF8 : 0xCCFFFFFF, alpha * (activeMod ? 0.65f : 0.45f)), true);
+                RenderUtils.drawFrostEdgeDust(context, r.x, r.y, r.width, r.height, alpha * 0.65f);
+            }
         }
     }
 

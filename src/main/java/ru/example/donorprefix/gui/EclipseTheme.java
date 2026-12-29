@@ -60,67 +60,62 @@ public final class EclipseTheme {
     }
 
     /**
-     * Монохромный знак затмения: чёрный внутренний диск (#09090B) и тонкое резкое белое кольцо короны (#F4F4F5).
+     * Новый знак ARKION: ромбовидный чертёжный кристалл со стилизованной буквой A и маленькой новогодней шапкой.
      */
     public static void drawProceduralEclipseRing(DrawContext context, float cx, float cy, float radius, float alpha, float timeSec) {
         if (context == null || alpha <= 0.001f) return;
 
         try {
-            float rimThickness = Math.max(1.2f, radius * 0.14f);
-            float rimOuter = radius + rimThickness * 0.5f;
-            float rimInner = Math.max(1.0f, radius - rimThickness * 0.5f);
-            int rimOuterInt = (int) Math.ceil(rimOuter);
+            int r = Math.max(5, Math.round(radius));
+            int ix = Math.round(cx);
+            int iy = Math.round(cy);
 
-            // Тонкая мягкая белая корона вокруг кольца (строго ахроматическая)
-            int haloOuterInt = rimOuterInt + Math.max(1, Math.round(radius * 0.18f));
-            for (int dy = -haloOuterInt; dy <= haloOuterInt; dy++) {
-                int y = Math.round(cy + dy);
-                double dySq = dy * dy;
-                double outX = Math.sqrt(Math.max(0.0, haloOuterInt * haloOuterInt - dySq));
-                double inX = (Math.abs(dy) <= rimOuter) ? Math.sqrt(Math.max(0.0, rimOuter * rimOuter - dySq)) : 0.0;
-                float distFactor = 1.0f - (float) Math.abs(dy) / (float) Math.max(1, haloOuterInt);
-                int haloCol = withAlpha(EclipseColors.BORDER_ACTIVE, 0.14f * distFactor * alpha);
+            int plateBg = withAlpha(EclipseColors.BG_WINDOW, 0.94f * alpha);
+            int borderCol = withAlpha(EclipseColors.BORDER_ACTIVE, 0.92f * alpha);
+            int glyphCol = withAlpha(EclipseColors.TEXT_PRIMARY, 0.98f * alpha);
+            int softTick = withAlpha(EclipseColors.FROST_TICK, 0.55f * alpha);
 
-                int xl1 = Math.round(cx - (float) outX);
-                int xl2 = Math.round(cx - (float) inX);
-                if (xl2 > xl1) context.fill(xl1, y, xl2, y + 1, haloCol);
-
-                int xr1 = Math.round(cx + (float) inX);
-                int xr2 = Math.round(cx + (float) outX);
-                if (xr2 > xr1) context.fill(xr1, y, xr2, y + 1, haloCol);
+            // Матовый ромб-щит (|dx| + |dy| <= r)
+            for (int dy = -r; dy <= r; dy++) {
+                int span = r - Math.abs(dy);
+                int y = iy + dy;
+                if (span > 0) {
+                    context.fill(ix - span, y, ix + span + 1, y + 1, plateBg);
+                }
+                context.fill(ix - span, y, ix - span + 1, y + 1, borderCol);
+                context.fill(ix + span, y, ix + span + 1, y + 1, borderCol);
             }
 
-            // Резкое белое кольцо короны
-            int rimColor = withAlpha(EclipseColors.TEXT_PRIMARY, 0.96f * alpha);
-            for (int dy = -rimOuterInt; dy <= rimOuterInt; dy++) {
-                int y = Math.round(cy + dy);
-                double dySq = dy * dy;
-                if (dySq > rimOuter * rimOuter) continue;
-
-                double outX = Math.sqrt(rimOuter * rimOuter - dySq);
-                double inX = (dySq < rimInner * rimInner) ? Math.sqrt(rimInner * rimInner - dySq) : 0.0;
-
-                int xl1 = Math.round(cx - (float) outX);
-                int xl2 = Math.round(cx - (float) inX);
-                if (xl2 > xl1) context.fill(xl1, y, xl2, y + 1, rimColor);
-
-                int xr1 = Math.round(cx + (float) inX);
-                int xr2 = Math.round(cx + (float) outX);
-                if (xr2 > xr1) context.fill(xr1, y, xr2, y + 1, rimColor);
+            // Лёгкие осевые риски чертежа снаружи ромба (сверху не мешают шапке)
+            if (r >= 8) {
+                context.fill(ix - r - 2, iy, ix - r, iy + 1, softTick);
+                context.fill(ix + r + 1, iy, ix + r + 3, iy + 1, softTick);
+                context.fill(ix, iy + r + 1, ix + 1, iy + r + 3, softTick);
             }
 
-            // Чёрное тело диска Луны (#09090B)
-            int moonRInt = (int) Math.floor(rimInner);
-            int moonColor = withAlpha(EclipseColors.BG_WINDOW, alpha);
-            for (int dy = -moonRInt; dy <= moonRInt; dy++) {
-                int y = Math.round(cy + dy);
-                double dx = Math.sqrt(Math.max(0, rimInner * rimInner - dy * dy));
-                int x1 = Math.round(cx - (float) dx);
-                int x2 = Math.round(cx + (float) dx);
-                if (x2 > x1) {
-                    context.fill(x1, y, x2, y + 1, moonColor);
+            // Геометрическая монограмма «A» внутри ромба
+            int topY = iy - Math.max(3, Math.round(r * 0.52f));
+            int botY = iy + Math.max(2, Math.round(r * 0.42f));
+            int h = Math.max(4, botY - topY);
+            int crossY = topY + Math.round(h * 0.62f);
+
+            for (int step = 0; step <= h; step++) {
+                int py = topY + step;
+                float t = (float) step / (float) h;
+                int halfSpan = Math.round(t * (r * 0.46f));
+                context.fill(ix - halfSpan, py, ix - halfSpan + 1, py + 1, glyphCol);
+                context.fill(ix + halfSpan, py, ix + halfSpan + 1, py + 1, glyphCol);
+                if (step == 0) {
+                    context.fill(ix, py - 1, ix + 1, py, withAlpha(EclipseColors.FROST_FLAKE, alpha));
                 }
             }
+            int crossHalf = Math.max(1, Math.round(((float) (crossY - topY) / (float) h) * (r * 0.46f)));
+            context.fill(ix - crossHalf, crossY, ix + crossHalf + 1, crossY + 1, borderCol);
+
+            // Миниатюрная новогодняя шапка сверху справа на эмблеме
+            int hatX = ix + Math.max(-2, Math.round(r * 0.02f)) - 3;
+            int hatY = iy - r - 3;
+            RenderUtils.drawTinySantaHat(context, hatX, hatY, alpha);
         } catch (Throwable ignored) {}
     }
 

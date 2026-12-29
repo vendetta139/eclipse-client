@@ -46,19 +46,23 @@ public class WatermarkHudElement extends HudElement {
             lastFps = fps;
             lastPing = ping;
             cachedMeta = "  |  " + fps + " FPS  |  " + ping + "ms";
-            cachedTotalW = cachedTitleW + ArkionFont.width(client.textRenderer, cachedMeta) + 16;
+            cachedTotalW = cachedTitleW + ArkionFont.width(client.textRenderer, cachedMeta) + 28;
         }
         this.width = cachedTotalW;
         this.height = 18;
 
         int bg = cfg.themePreset == 2 ? cfg.themeBgColor : EclipseColors.BG_HUD;
         int border = cfg.themePreset == 2 ? cfg.themeOutlineColor : EclipseColors.BORDER;
+        int tickCol = cfg.themePreset == 2 ? EclipseColors.TEXT_ON_ACCENT : EclipseColors.BORDER_ACTIVE;
         int titleCol = cfg.themePreset == 2 ? cfg.themeTextColor : EclipseColors.TEXT_PRIMARY;
         int metaCol = cfg.themePreset == 2 ? cfg.themeSubtextColor : EclipseColors.TEXT_MUTED_HUD;
 
         RenderUtils.drawFlatCard(context, 0, 0, this.width, this.height, bg, border);
-        RenderUtils.drawTextWithShadow(context, client.textRenderer, TITLE, 8, 5, titleCol);
-        RenderUtils.drawTextWithShadow(context, client.textRenderer, cachedMeta, 8 + cachedTitleW, 5, metaCol);
+        RenderUtils.drawCornerTicks(context, 0, 0, this.width, this.height, 4, tickCol);
+        RenderUtils.drawTinySnowflake(context, 10, 9, cfg.themePreset == 2 ? tickCol : EclipseColors.FROST_FLAKE);
+        RenderUtils.drawTinySantaHat(context, -2, -4, 1.0f);
+        RenderUtils.drawTextWithShadow(context, client.textRenderer, TITLE, 19, 5, titleCol);
+        RenderUtils.drawTextWithShadow(context, client.textRenderer, cachedMeta, 19 + cachedTitleW, 5, metaCol);
     }
 
     @Override

@@ -477,9 +477,179 @@ public class RenderUtils {
         int knobX = Math.round(minKnobX + (maxKnobX - minKnobX) * easedProgress);
         int knobY = y + 2;
 
-        // Выключен — серый ползунок #71717A; включён — чёрный ползунок #09090B
+        // Выключен — серый ползунок; включён — графит #0E1014
         int knobColor = lerpColor(EclipseColors.TEXT_SECONDARY, EclipseColors.TEXT_ON_ACCENT, animProgress);
         context.fill(knobX, knobY, knobX + knobDiameter, knobY + knobDiameter, knobColor);
+    }
+
+    /**
+     * Четыре угловые риски в стиле технического чертежа (┌ ┐ └ ┘).
+     */
+    public static void drawCornerTicks(DrawContext context, int x, int y, int width, int height, int len, int color) {
+        if (context == null || width < 4 || height < 4 || len <= 0) return;
+        int l = Math.min(len, Math.min(width / 2, height / 2));
+        // Верх-лево
+        context.fill(x, y, x + l, y + 1, color);
+        context.fill(x, y + 1, x + 1, y + l, color);
+        // Верх-право
+        context.fill(x + width - l, y, x + width, y + 1, color);
+        context.fill(x + width - 1, y + 1, x + width, y + l, color);
+        // Низ-лево
+        context.fill(x, y + height - 1, x + l, y + height, color);
+        context.fill(x, y + height - l, x + 1, y + height - 1, color);
+        // Низ-право
+        context.fill(x + width - l, y + height - 1, x + width, y + height, color);
+        context.fill(x + width - 1, y + height - l, x + width, y + height - 1, color);
+    }
+
+    /**
+     * Сплошная мягкая шапка снега сверху окна или карточки (без разрывов и пунктира).
+     */
+    public static void drawFrostRim(DrawContext context, int x, int y, int width, int color) {
+        drawFrostRim(context, x, y, width, color, false);
+    }
+
+    public static void drawFrostRim(DrawContext context, int x, int y, int width, int color, boolean compact) {
+        if (context == null || width < 14) return;
+        int pad = compact ? 3 : 5;
+        int usableW = width - pad * 2;
+        if (usableW <= 4) return;
+
+        float baseAlpha = ((color >>> 24) & 0xFF) / 255.0f;
+        float maxH = compact ? 2.4f : 4.2f;
+        float seed = ((x * 31 + width * 17) & 255) * 0.11f;
+
+        for (int i = 0; i < usableW; i++) {
+            float t = (float) i / (float) (usableW - 1);
+            // Плавный спад к левому и правому краям рамки
+            float edge = Math.min(Math.min(t / 0.10f, (1.0f - t) / 0.10f), 1.0f);
+            float env = edge * edge * (3.0f - 2.0f * edge);
+
+            // Органичные плавные сугробы
+            float wave = 0.56f
+                    + 0.24f * MathHelper.sin(i * 0.085f + seed)
+                    + 0.13f * MathHelper.cos(i * 0.21f + seed * 1.7f)
+                    + 0.07f * MathHelper.sin(i * 0.43f - seed * 0.6f);
+            float h = maxH * env * MathHelper.clamp(wave, 0.25f, 1.0f);
+            if (h <= 0.15f) continue;
+
+            int px = x + pad + i;
+            int fullRows = (int) Math.floor(h);
+            float frac = h - fullRows;
+
+            // Нижний слой на самой рамке — чуть прохладнее для объёма
+            for (int r = 0; r < fullRows; r++) {
+                float v = fullRows > 1 ? (float) r / (float) (fullRows - 1) : 1.0f;
+                int rgb = lerpColor(0xFF9EB2C8, 0xFFEAF2FA, v) & 0x00FFFFFF;
+                int a = MathHelper.clamp(Math.round((0.78f + 0.18f * v) * baseAlpha * 255.0f), 0, 255);
+                context.fill(px, y - r, px + 1, y - r + 1, (a << 24) | rgb);
+            }
+            // Мягкая верхняя кромка для сглаживания
+            if (frac > 0.08f) {
+                int aTop = MathHelper.clamp(Math.round(frac * 0.92f * baseAlpha * 255.0f), 0, 255);
+                context.fill(px, y - fullRows, px + 1, y - fullRows + 1, (aTop << 24) | 0x00EEF5FC);
+            }
+        }
+    }
+
+    /**
+     * Лёгкий иней и снежная пыль по боковым краям карточки/шапки (как на референсе).
+     */
+    public static void drawFrostEdgeDust(DrawContext context, int x, int y, int width, int height, float alpha) {
+        if (context == null || width < 40 || height < 14 || alpha <= 0.02f) return;
+        int zoneW = Math.min(46, width / 4);
+        int innerH = height - 2;
+        if (zoneW < 6 || innerH < 6) return;
+
+        // Левая и правая припорошенные зоны
+        for (int i = 0; i < 28; i++) {
+            int h = (i * 1103515245 + 12345 + width * 7) & 0x7FFFFFFF;
+            boolean right = (i & 1) == 1;
+            float dist = ((h & 255) / 255.0f);
+            float bias = dist * dist; // плотнее у края, мягко сходит на нет к центру
+            int dx = Math.round(bias * zoneW);
+            int dy = 1 + ((h >> 8) % innerH);
+            int px = right ? (x + width - 2 - dx) : (x + 1 + dx);
+            float speckAlpha = (1.0f - bias) * (0.20f + ((h >> 16) & 3) * 0.08f) * alpha;
+            int col = multiplyAlpha(EclipseColors.FROST_FLAKE, speckAlpha);
+            context.fill(px, y + dy, px + 1, y + dy + 1, col);
+        }
+
+        // Пара едва заметных диагональных кристалликов инея в углах
+        int scratchCol = multiplyAlpha(EclipseColors.FROST_TICK, 0.16f * alpha);
+        int hMax = Math.min(12, innerH - 2);
+        for (int s = 0; s < hMax; s++) {
+            int sxL = x + 3 + s;
+            int syL = y + height - 3 - s;
+            context.fill(sxL, syL, sxL + 1, syL + 1, scratchCol);
+
+            int sxR = x + width - 4 - s;
+            int syR = y + 2 + s;
+            context.fill(sxR, syR, sxR + 1, syR + 1, scratchCol);
+        }
+    }
+
+    /**
+     * Миниатюрная пиксельная снежинка 5×5 (плюс + угловые пиксели).
+     */
+    public static void drawTinySnowflake(DrawContext context, int cx, int cy, int color) {
+        if (context == null) return;
+        context.fill(cx - 2, cy, cx + 3, cy + 1, color);
+        context.fill(cx, cy - 2, cx + 1, cy + 3, color);
+        int soft = multiplyAlpha(color, 0.55f);
+        context.fill(cx - 1, cy - 1, cx, cy, soft);
+        context.fill(cx + 1, cy - 1, cx + 2, cy, soft);
+        context.fill(cx - 1, cy + 1, cx, cy + 2, soft);
+        context.fill(cx + 1, cy + 1, cx + 2, cy + 2, soft);
+    }
+
+    /**
+     * Компактная пиксельная новогодняя шапка (9×6), приглушённый зимний кармин и белый мех.
+     */
+    public static void drawTinySantaHat(DrawContext context, int x, int y, float alpha) {
+        if (context == null || alpha <= 0.01f) return;
+        int red = multiplyAlpha(EclipseColors.NY_CRIMSON, alpha);
+        int redDark = multiplyAlpha(EclipseColors.NY_CRIMSON_DARK, alpha);
+        int brim = multiplyAlpha(EclipseColors.NY_BRIM, alpha);
+
+        // Загнутый кончик вправо + помпон
+        context.fill(x + 4, y, x + 7, y + 1, red);
+        context.fill(x + 7, y + 1, x + 8, y + 2, redDark);
+        context.fill(x + 8, y + 1, x + 10, y + 3, brim);
+        // Основной колпак
+        context.fill(x + 2, y + 1, x + 7, y + 2, red);
+        context.fill(x + 1, y + 2, x + 7, y + 4, red);
+        context.fill(x + 5, y + 3, x + 7, y + 4, redDark);
+        // Белая опушка снизу
+        context.fill(x, y + 4, x + 7, y + 6, brim);
+    }
+
+    /**
+     * Лёгкий ненавязчивый снегопад строго по краям/шапке внутри рамки меню (10 точек + 2 снежинки).
+     */
+    public static void drawMenuFrostParticles(DrawContext context, int x, int y, int width, int height, float alpha) {
+        if (context == null || width < 100 || height < 80 || alpha <= 0.05f) return;
+        float t = (System.currentTimeMillis() % 600000L) / 1000.0f;
+
+        // Мелкие точки-снежинки в верхней полосе и по бокам
+        for (int i = 0; i < 12; i++) {
+            float seedX = ((i * 89 + 23) % 100) / 100.0f;
+            float speed = 9.0f + (i % 4) * 3.5f;
+            float drift = MathHelper.sin(t * (0.7f + (i % 3) * 0.25f) + i * 1.9f) * 6.0f;
+            float fx = x + 10 + seedX * (width - 20) + drift;
+            float fy = y + 6 + ((t * speed + i * 47.0f) % Math.max(1.0f, height - 12));
+
+            // Сильнее видны в верхней части, к низу мягко гаснут
+            float vFade = 1.0f - MathHelper.clamp((fy - y) / (float) height, 0.0f, 1.0f) * 0.65f;
+            int col = multiplyAlpha(EclipseColors.FROST_FLAKE, alpha * (0.18f + (i % 3) * 0.07f) * vFade);
+            int sz = (i % 5 == 0) ? 2 : 1;
+            context.fill(Math.round(fx), Math.round(fy), Math.round(fx) + sz, Math.round(fy) + sz, col);
+        }
+
+        // Две аккуратные пиксельные снежинки в верхних углах (за пределами основного текста)
+        int flakeAlpha = multiplyAlpha(EclipseColors.FROST_TICK, alpha * 0.48f);
+        drawTinySnowflake(context, x + width - 16, y + 48 + Math.round(MathHelper.sin(t * 0.8f) * 2.0f), flakeAlpha);
+        drawTinySnowflake(context, x + 16, y + height - 22 + Math.round(MathHelper.cos(t * 0.7f) * 1.5f), flakeAlpha);
     }
 }
 

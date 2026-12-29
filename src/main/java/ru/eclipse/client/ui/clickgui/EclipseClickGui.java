@@ -21,6 +21,7 @@ import ru.example.donorprefix.gui.AnimationUtil;
 import ru.example.donorprefix.gui.ArkionCharacterRenderer;
 import ru.example.donorprefix.gui.ArkionFont;
 import ru.example.donorprefix.gui.ClickGuiUiHelper;
+import ru.example.donorprefix.gui.EclipseColors;
 import ru.example.donorprefix.gui.EclipseTheme;
 import ru.example.donorprefix.gui.HudEditorScreen;
 import ru.example.donorprefix.gui.RenderUtils;
@@ -115,22 +116,22 @@ public class EclipseClickGui extends Screen {
     private ClickGuiUiHelper.Palette resolveGlassPalette() {
         ClickGuiUiHelper.Palette base = ClickGuiUiHelper.resolvePalette();
         glassPalette.darkTheme = base.darkTheme;
-        glassPalette.windowBg = base.darkTheme ? 0xE608090D : 0xEEF4F4F5;
-        glassPalette.headerBarBg = base.darkTheme ? 0xA8101116 : 0xCCF4F4F5;
-        glassPalette.sidebarBg = base.darkTheme ? 0x90090A0E : 0xB8ECECF1;
-        glassPalette.cardHeaderBg = base.darkTheme ? 0x8C14141A : 0xB8E4E4E7;
-        glassPalette.cardHeaderHoverBg = base.darkTheme ? 0xB81E1E26 : 0xD4DCDCE2;
-        glassPalette.cardBodyBg = base.darkTheme ? 0xB40C0C12 : 0xD0D6D6DD;
-        glassPalette.border = base.darkTheme ? 0xB02C2C38 : 0xCCB8B8C2;
+        glassPalette.windowBg = base.darkTheme ? 0xE60E1014 : 0xEEF0F3F7;
+        glassPalette.headerBarBg = base.darkTheme ? 0xA813161C : 0xCCE5EAF0;
+        glassPalette.sidebarBg = base.darkTheme ? 0x900E1014 : 0xB8E8EDF3;
+        glassPalette.cardHeaderBg = base.darkTheme ? 0x8E15181E : 0xB8DEE4EC;
+        glassPalette.cardHeaderHoverBg = base.darkTheme ? 0xB81E232C : 0xD4D4DCE6;
+        glassPalette.cardBodyBg = base.darkTheme ? 0xB40B0D11 : 0xD0D0D8E2;
+        glassPalette.border = base.darkTheme ? 0xB02A303C : 0xCCB2BCC9;
         glassPalette.borderActive = base.borderActive;
-        glassPalette.innerDivider = base.darkTheme ? 0x9C282834 : 0xCCC2C2CC;
+        glassPalette.innerDivider = base.darkTheme ? 0x9C232934 : 0xCCBCC6D3;
         glassPalette.textPrimary = base.textPrimary;
-        glassPalette.textSecondary = base.darkTheme ? 0xFFB0B0BA : base.textSecondary;
-        glassPalette.textMuted = base.darkTheme ? 0xFF7D7D88 : base.textMuted;
+        glassPalette.textSecondary = base.darkTheme ? 0xFFAAB4C4 : base.textSecondary;
+        glassPalette.textMuted = base.darkTheme ? 0xFF747F90 : base.textMuted;
         glassPalette.accentBg = base.accentBg;
         glassPalette.textOnAccent = base.textOnAccent;
-        glassPalette.trackBg = base.darkTheme ? 0xB0262632 : base.trackBg;
-        glassPalette.segBg = base.darkTheme ? 0xA8121218 : base.segBg;
+        glassPalette.trackBg = base.darkTheme ? 0xB0212630 : base.trackBg;
+        glassPalette.segBg = base.darkTheme ? 0xA813171E : base.segBg;
         return glassPalette;
     }
 
@@ -226,9 +227,8 @@ public class EclipseClickGui extends Screen {
         int headerBarH = HEADER_BAR_H;
         int contentY = guiY + headerBarH;
         int contentBottom = guiY + guiH - 1;
-        context.fillGradient(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom,
-                p.darkTheme ? 0xE60A0C11 : 0xEEF4F4F5,
-                p.darkTheme ? 0xEC06070A : 0xF2EAEAEE);
+        context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom,
+                p.darkTheme ? 0xE80E1014 : 0xEEF0F3F7);
 
         float charH = guiH - 2;
         float charW = charH * ArkionCharacterRenderer.ASPECT;
@@ -237,16 +237,22 @@ public class EclipseClickGui extends Screen {
         float charAlpha = (p.darkTheme ? 0.72f : 0.24f) * alpha;
         context.enableScissor(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom);
         ArkionCharacterRenderer.render(context, charX, guiY + 1, charW, charH, charAlpha, true, true);
+        RenderUtils.drawMenuFrostParticles(context, guiX, guiY, guiW, guiH, alpha);
         context.disableScissor();
 
         // Лёгкое затемнение поверх фона для читаемости текста и карточек
         if (p.darkTheme) {
-            context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom, 0x38050608);
+            context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, contentBottom, 0x300A0C10);
         }
         RenderUtils.drawBorder(context, guiX, guiY, guiW, guiH, p.border);
+        RenderUtils.drawFrostRim(context, guiX, guiY, guiW,
+                RenderUtils.multiplyAlpha(p.darkTheme ? 0xD8E8F1FC : 0xDCE8EEF6, alpha));
+        RenderUtils.drawCornerTicks(context, guiX, guiY, guiW, guiH, 8,
+                RenderUtils.multiplyAlpha(p.borderActive, alpha));
 
         // Шапка окна (полупрозрачная поверх фона)
         context.fill(guiX + 1, guiY + 1, guiX + guiW - 1, guiY + headerBarH, p.headerBarBg);
+        RenderUtils.drawFrostEdgeDust(context, guiX, guiY, guiW, headerBarH, alpha);
         context.fill(guiX + 1, guiY + headerBarH - 1, guiX + guiW - 1, guiY + headerBarH, p.border);
 
         EclipseTheme.drawEclipseBadge(context, guiX + 12, guiY + 11, 16, alpha);
@@ -465,8 +471,17 @@ public class EclipseClickGui extends Screen {
             }
         }
 
-        // Общая 1px рамка вокруг всей карточки (шапка + настройки)
+        // Общая 1px рамка вокруг всей карточки + угловые риски и тонкий иней
         RenderUtils.drawBorder(context, cardX, cardY, cardW, totalH, cardBorder);
+        if (borderMix > 0.25f) {
+            RenderUtils.drawCornerTicks(context, cardX, cardY, cardW, totalH, 4,
+                    RenderUtils.multiplyAlpha(p.borderActive, borderMix));
+        }
+        if (togAnim > 0.2f || expAnim > 0.2f) {
+            RenderUtils.drawFrostRim(context, cardX, cardY, cardW,
+                    RenderUtils.multiplyAlpha(p.darkTheme ? 0xB8E0EBF8 : 0xCCFFFFFF, 0.65f), true);
+            RenderUtils.drawFrostEdgeDust(context, cardX, cardY, cardW, HEADER_H, 0.65f);
+        }
     }
 
     private void renderAccordionSettings(
